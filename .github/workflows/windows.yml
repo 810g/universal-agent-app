@@ -1,0 +1,85 @@
+name: Windows desktop
+on:
+  push:
+    branches: [main, windows-desktop]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the distributed x64 setup
+        shell: pwsh
+        run: |
+          $p = Start-Process .\downloads\Universal-Agent-App-Windows-x64-Setup.exe -ArgumentList '/S' -PassThru -Wait
+          if ($p.ExitCode -ne 0) {
+            # Replay the runtime stage with visible diagnostics.
+            $stage = Join-Path $env:RUNNER_TEMP 'runtime-diagnostic'
+            New-Item "$stage/app" -ItemType Directory -Force
+            Copy-Item kimi-workbench/* "$stage/app"
+            powershell -NoProfile -File packaging/windows/install-runtime.ps1 -Stage $stage
+            throw "Setup exited with $($p.ExitCode)"
+          }
+      - name: Exercise the installed application
+        shell: pwsh
+        run: |
+          $installed = "$env:LOCALAPPDATA\Programs\Universal Agent App\current"
+          $fixture = New-Item "$env:RUNNER_TEMP/fixture-cli" -ItemType Directory -Force
+          $source = @'
+          using System;
+          using System.Text;
+          using System.Web.Script.Serialization;
+          using System.Collections.Generic;
+          class Fixture {
+              public static void Main() {
+                  Console.InputEncoding = new UTF8Encoding(false);
+                  Console.OutputEncoding = new UTF8Encoding(false);
+                  var json = new JavaScriptSerializer();
+                  var line = json.Deserialize<Dictionary<string,object>>(Console.ReadLine());
+                  var message = (Dictionary<string,object>)line["message"];
+                  Console.WriteLine(json.Serialize(new {type="result", result=message["content"]}));
+              }
+          }
+          '@
+          Set-Content -LiteralPath "$fixture/fixture.cs" -Value $source
+          & "$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe" /nologo /r:System.Web.Extensions.dll "/out:$fixture/claude.exe" "$fixture/fixture.cs"
+          if ($LASTEXITCODE) { throw 'Fixture compiler failed' }
+          $env:PATH = "$fixture;$env:PATH"
+          & "$installed/runtime/python.exe" -B packaging/windows/smoke.py
+          if ($LASTEXITCODE) { throw 'Desktop smoke failed' }
+          $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut("$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Universal Agent App\Universal Agent App.lnk")
+          $app = Start-Process -FilePath $shortcut.TargetPath -ArgumentList $shortcut.Arguments -PassThru
+          try {
+            for ($i = 0; $i -lt 50 -and -not $app.MainWindowHandle -and -not $app.HasExited; $i++) {
+              Start-Sleep -Milliseconds 200
+              $app.Refresh()
+            }
+            if (-not $app.MainWindowHandle) { throw 'The installed shortcut did not open a native window' }
+            $second = Start-Process -FilePath $shortcut.TargetPath -ArgumentList $shortcut.Arguments -PassThru
+            if (-not $second.WaitForExit(5000) -or $second.ExitCode -ne 0) { throw 'Second launch did not activate the existing window' }
+          } finally {
+            if (-not $app.HasExited) { $null = $app.CloseMainWindow(); if (-not $app.WaitForExit(5000)) { $app.Kill() } }
+          }
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: desktop
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Publish desktop setup and Android APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG" --verify-tag --title "通用 Agent App $TAG" \
+            --notes "Windows x64 桌面安装程序和 Android APK。Windows 安装时需联网下载并校验 Python 与 Qt。Android APK 与 v0.1.0 相同。" \
+            downloads/Universal-Agent-App-Windows-x64-Setup.exe downloads/Universal-Agent-App.apk

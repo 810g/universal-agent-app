@@ -3,11 +3,10 @@ import sqlite3
 from pathlib import Path
 
 from PyQt5.QtCore import QTimer, pyqtSignal
-from PyQt5.QtNetwork import QNetworkAccessManager
 from PyQt5.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QFormLayout, QLabel, QLineEdit,
                              QMenu, QToolButton, QVBoxLayout)
 
-from provider import available_models, connection, kimi_request, save_verified_key
+from provider import ProviderNetwork, available_models, connection, kimi_request, save_verified_key
 
 
 class ModelButton(QToolButton):
@@ -19,7 +18,7 @@ class ModelButton(QToolButton):
         self.setPopupMode(QToolButton.InstantPopup)
         self.setMenu(QMenu(self))
         self.menu().aboutToShow.connect(self.populate)
-        self.network = QNetworkAccessManager(self)
+        self.network = ProviderNetwork(self)
         self.network.finished.connect(self.received)
         self.reply = None
         self.models = []
@@ -32,7 +31,7 @@ class ModelButton(QToolButton):
     def use_choice(self, model):
         self.choice = model
         try:
-            self.default = json.loads((Path.home() / ".claude/settings.json").read_text())["env"].get("ANTHROPIC_MODEL", "")
+            self.default = json.loads((Path.home() / ".claude/settings.json").read_bytes())["env"].get("ANTHROPIC_MODEL", "")
         except (OSError, KeyError, ValueError, AttributeError):
             self.default = ""
         self.setText("模型  " + (model or self.default or "跟随配置"))
@@ -72,7 +71,6 @@ class ModelButton(QToolButton):
                 self.models = []
             if self.menu().isVisible():
                 self.populate()
-        reply.deleteLater()
 
     def use_verified_list(self, models):
         if self.reply is not None:
@@ -103,7 +101,7 @@ class KeyDialog(QDialog):
         buttons.accepted.connect(self.verify)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
-        self.network = QNetworkAccessManager(self)
+        self.network = ProviderNetwork(self)
         self.network.finished.connect(self.received)
         self.reply = None
         self.expected = None
@@ -127,7 +125,6 @@ class KeyDialog(QDialog):
 
     def received(self, reply):
         if reply is not self.reply:
-            reply.deleteLater()
             return
         self.reply = None
         try:
@@ -143,7 +140,6 @@ class KeyDialog(QDialog):
             self.save.setEnabled(True)
         finally:
             self.expected = None
-            reply.deleteLater()
 
     def reject(self):
         old, self.reply = self.reply, None

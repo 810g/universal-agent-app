@@ -1,0 +1,92 @@
+Unicode true
+!include "MUI2.nsh"
+!include "x64.nsh"
+!define PRODUCT "Universal Agent App"
+!define REGKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\UniversalAgentApp"
+Name "${PRODUCT}"
+OutFile "../../downloads/Universal-Agent-App-Windows-x64-Setup.exe"
+InstallDir "$LOCALAPPDATA\Programs\Universal Agent App"
+RequestExecutionLevel user
+Icon "agent.ico"
+ShowInstDetails show
+!insertmacro MUI_PAGE_WELCOME
+!insertmacro MUI_PAGE_INSTFILES
+!insertmacro MUI_PAGE_FINISH
+!insertmacro MUI_UNPAGE_CONFIRM
+!insertmacro MUI_UNPAGE_INSTFILES
+!insertmacro MUI_LANGUAGE "SimpChinese"
+!insertmacro MUI_LANGUAGE "English"
+
+Function .onInit
+  ${IfNot} ${RunningX64}
+    MessageBox MB_ICONSTOP "Windows x64 is required." /SD IDOK
+    Abort
+  ${EndIf}
+FunctionEnd
+
+Section "Desktop"
+  SetShellVarContext current
+  ; Own a fixed application directory, including for silent installations.
+  StrCpy $INSTDIR "$LOCALAPPDATA\Programs\Universal Agent App"
+  InitPluginsDir
+  SetOutPath "$PLUGINSDIR"
+  File "runtime.json"
+  File "install-runtime.ps1"
+  SetOutPath "$INSTDIR\staging\app"
+  File "../../kimi-workbench/*.py"
+  File "../../kimi-workbench/style.qss"
+  File "../../kimi-workbench/kimi-workbench.png"
+  File "../../LICENSE"
+  File "agent.ico"
+  RMDir /r "$INSTDIR\staging\runtime"
+  nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\install-runtime.ps1" -Stage "$INSTDIR\staging"'
+  Pop $0
+  StrCmp $0 0 runtime_ok
+    Goto failed
+  runtime_ok:
+  ; Switch versions on the same volume so a locked running copy stays usable.
+  SetOutPath "$INSTDIR"
+  RMDir /r "$INSTDIR\previous"
+  IfFileExists "$INSTDIR\previous\*.*" failed
+  ClearErrors
+  IfFileExists "$INSTDIR\current\*.*" 0 activate
+  Rename "$INSTDIR\current" "$INSTDIR\previous"
+  IfErrors failed
+  activate:
+  ClearErrors
+  Rename "$INSTDIR\staging" "$INSTDIR\current"
+  IfErrors 0 installed
+  Rename "$INSTDIR\previous" "$INSTDIR\current"
+  Goto failed
+  installed:
+  RMDir /r "$INSTDIR\previous"
+  WriteUninstaller "$INSTDIR\Uninstall.exe"
+  CreateDirectory "$SMPROGRAMS\${PRODUCT}"
+  CreateShortCut "$SMPROGRAMS\${PRODUCT}\${PRODUCT}.lnk" "$INSTDIR\current\runtime\pythonw.exe" '-B "$INSTDIR\current\app\app.py"' "$INSTDIR\current\app\agent.ico"
+  CreateShortCut "$DESKTOP\${PRODUCT}.lnk" "$INSTDIR\current\runtime\pythonw.exe" '-B "$INSTDIR\current\app\app.py"' "$INSTDIR\current\app\agent.ico"
+  WriteRegStr HKCU "${REGKEY}" "DisplayName" "${PRODUCT}"
+  WriteRegStr HKCU "${REGKEY}" "DisplayVersion" "0.2.0"
+  WriteRegStr HKCU "${REGKEY}" "DisplayIcon" "$INSTDIR\current\app\agent.ico"
+  WriteRegStr HKCU "${REGKEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
+  Goto done
+  failed:
+  SetOutPath "$TEMP"
+  RMDir /r "$INSTDIR\staging"
+  MessageBox MB_ICONSTOP "Installation failed. Check the details, close the app and retry." /SD IDOK
+  SetErrorLevel 1
+  Abort
+  done:
+SectionEnd
+
+Section "Uninstall"
+  SetShellVarContext current
+  Delete "$DESKTOP\${PRODUCT}.lnk"
+  Delete "$SMPROGRAMS\${PRODUCT}\${PRODUCT}.lnk"
+  RMDir "$SMPROGRAMS\${PRODUCT}"
+  DeleteRegKey HKCU "${REGKEY}"
+  RMDir /r "$INSTDIR\current"
+  RMDir /r "$INSTDIR\previous"
+  RMDir /r "$INSTDIR\staging"
+  Delete "$INSTDIR\Uninstall.exe"
+  RMDir "$INSTDIR"
+SectionEnd

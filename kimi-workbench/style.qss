@@ -1,4 +1,4 @@
-QWidget { font-family: "Noto Sans CJK SC", "DejaVu Sans", sans-serif; font-size: 14px; }
+QWidget { font-family: "Noto Sans CJK SC", "Microsoft YaHei UI", "Segoe UI", "DejaVu Sans", sans-serif; font-size: 14px; }
 QMainWindow, QDialog, QStackedWidget { background: #171b20; }
 QFrame#side { background: #1e232a; border-right: 1px solid #333b45; }
 QLabel#brand { font-size: 23px; font-weight: 700; color: #f1f4f8; padding-bottom: 6px; }

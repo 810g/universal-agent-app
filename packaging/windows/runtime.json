@@ -1,0 +1,34 @@
+{
+  "python": {
+    "name": "Python",
+    "version": "3.13.17",
+    "url": "https://www.python.org/ftp/python/3.13.17/python-3.13.17-embed-amd64.zip",
+    "sha256": "9e35319bffedab8b36ad44d8f377cb4f1733bcec257a0b6d04d94f01486ddb38"
+  },
+  "wheels": [
+    {
+      "name": "PyQt5",
+      "version": "5.15.11",
+      "url": "https://files.pythonhosted.org/packages/56/d5/68eb9f3d19ce65df01b6c7b7a577ad3bbc9ab3a5dd3491a4756e71838ec9/PyQt5-5.15.11-cp38-abi3-win_amd64.whl",
+      "sha256": "bdde598a3bb95022131a5c9ea62e0a96bd6fb28932cc1619fd7ba211531b7517"
+    },
+    {
+      "name": "PyQt5-Qt5",
+      "version": "5.15.2",
+      "url": "https://files.pythonhosted.org/packages/37/97/5d3b222b924fa2ed4c2488925155cd0b03fd5d09ee1cfcf7c553c11c9f66/PyQt5_Qt5-5.15.2-py3-none-win_amd64.whl",
+      "sha256": "750b78e4dba6bdf1607febedc08738e318ea09e9b10aea9ff0d73073f11f6962"
+    },
+    {
+      "name": "PyQt5-sip",
+      "version": "12.20.1",
+      "url": "https://files.pythonhosted.org/packages/b6/e9/3fba752019e4068be2cb4c4d7614f95c5a4c11148b1f8800c259b5cf39c2/pyqt5_sip-12.20.1-cp313-cp313-win_amd64.whl",
+      "sha256": "fe8129359f904934bc1be1ef0be29bae96bb35bfc57fa6bb28b71f0cb918e47f"
+    },
+    {
+      "name": "Pillow",
+      "version": "13.0.0",
+      "url": "https://files.pythonhosted.org/packages/d7/ed/1b16fb66a37e1b9e41370b93b2c614c7da761a5b2a41dc333f7af4639962/pillow-13.0.0-cp313-cp313-win_amd64.whl",
+      "sha256": "9dda0788a9932776a75d8bcc020076edc308ce2508b51f6739a45e3158b3fc42"
+    }
+  ]
+}

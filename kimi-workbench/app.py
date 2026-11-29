@@ -1,5 +1,7 @@
 #!/usr/bin/python3
+import hashlib
 import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -33,7 +35,7 @@ class Window(QMainWindow):
         self.closing = False
         self.confirming_close = False
         self.setWindowTitle(APP_TITLE)
-        self.setWindowIcon(QIcon.fromTheme("internet-chat"))
+        self.setWindowIcon(QIcon(str(Path(__file__).with_name("kimi-workbench.png"))))
         self.setMinimumSize(760, 520)
         self.resize(1160, 760)
         root = QWidget()
@@ -92,7 +94,7 @@ class Window(QMainWindow):
         self.diff_btn = button("文件与改动", self.toggle_changes)
         self.term_btn = button("终端", self.toggle_terminal)
         for b in (self.diff_btn, self.term_btn):
-            b.setCheckable(True)
+            b.setCheckable(b is self.diff_btn or os.name != "nt")
             toolbar.addWidget(b)
         self.more = QToolButton()
         self.more.setText("···")
@@ -344,6 +346,14 @@ class Window(QMainWindow):
             self.project_tabs.currentWidget().set_folder(self.current().folder)
 
     def toggle_terminal(self):
+        if os.name == "nt":
+            shell = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
+            try:
+                subprocess.Popen([str(shell), "-NoLogo"], cwd=self.current().folder,
+                                 creationflags=subprocess.CREATE_NEW_CONSOLE)
+            except OSError as exc:
+                QMessageBox.warning(self, "无法打开项目终端", str(exc))
+            return
         self.term_dock.setVisible(not self.term_dock.isVisible())
         if self.term_dock.isVisible():
             self.resizeDocks([self.term_dock], [max(180, self.height() // 3)], Qt.Vertical)
@@ -425,19 +435,23 @@ def main():
                         (QPalette.Highlight, "#3b5372"), (QPalette.Link, "#a9ceff")]:
         palette.setColor(role, QColor(color))
     app.setPalette(palette)
-    app.setStyleSheet(Path(__file__).with_name("style.qss").read_text())
+    app.setStyleSheet(Path(__file__).with_name("style.qss").read_text(encoding="utf-8"))
     data = Path(QStandardPaths.writableLocation(QStandardPaths.AppDataLocation))
     data.mkdir(mode=0o700, parents=True, exist_ok=True)
     lock = QLockFile(str(data / "window.lock"))
-    socket_path = str(Path(QStandardPaths.writableLocation(QStandardPaths.RuntimeLocation)) /
-                      (name + "-activate"))
+    if os.name == "nt":
+        account = hashlib.sha256(str(data).casefold().encode()).hexdigest()[:16]
+        socket_path = f"{name}-{account}-activate"
+    else:
+        socket_path = str(Path(QStandardPaths.writableLocation(QStandardPaths.RuntimeLocation)) /
+                          (name + "-activate"))
     if not lock.tryLock(0):
         peer = QLocalSocket()
         peer.connectToServer(socket_path)
         if not peer.waitForConnected(800):
             QMessageBox.information(None, APP_TITLE, "应用已打开，可从任务栏切回。")
         return 0
-    folder = Path(QStandardPaths.writableLocation(QStandardPaths.DocumentsLocation)) / "Kimi"
+    folder = Path(QStandardPaths.writableLocation(QStandardPaths.DocumentsLocation)) / ("Agent Projects" if os.name == "nt" else "Kimi")
     folder.mkdir(parents=True, exist_ok=True)
     window = Window(History(data), folder)
     if quota:

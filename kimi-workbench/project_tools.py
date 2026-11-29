@@ -166,7 +166,11 @@ class Changes(QWidget):
                 self.view.setPlainText("无法启动 Git，请检查项目路径和 Git 安装。")
                 proc.deleteLater()
         proc.errorOccurred.connect(error)
-        proc.start("git", ["--no-pager", "--literal-pathspecs", *args])
+        executable = shutil.which("git")
+        if executable is None:
+            error(QProcess.FailedToStart)
+            return
+        proc.start(executable, ["--no-pager", "--literal-pathspecs", *args])
 
     def refresh(self):
         if not self.folder:
@@ -177,7 +181,7 @@ class Changes(QWidget):
         self.git(self.folder, ["rev-parse", "--show-toplevel"], self.read_status)
 
     def read_status(self, data):
-        self.root = os.fsdecode(data.rstrip(b"\n"))
+        self.root = os.fsdecode(data.rstrip(b"\r\n"))
         self.git(self.folder, ["status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all", "--", "."],
                  self.list_files)
 

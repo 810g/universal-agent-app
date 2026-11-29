@@ -2,10 +2,13 @@ import json
 import os
 import sqlite3
 import tempfile
+from http.client import HTTPException
 from pathlib import Path
+from threading import Thread
+from urllib.error import HTTPError
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
-from PyQt5.QtCore import QUrl
-from PyQt5.QtNetwork import QNetworkReply, QNetworkRequest
+from PyQt5.QtCore import QObject, pyqtSignal
 
 
 BASES = {"https://api.kimi.com/coding", "https://api.kimi.ai/coding"}
@@ -38,22 +41,61 @@ def kimi_request(resource, *, base=None, key=None):
         raise ValueError("请先设置 Kimi API Key。")
     if not key.isascii() or any(not 33 <= ord(ch) <= 126 for ch in key):
         raise ValueError("密钥格式不正确，请粘贴完整的 API Key。")
-    req = QNetworkRequest(QUrl(base + "/v1/" + resource))
-    req.setAttribute(QNetworkRequest.RedirectPolicyAttribute, QNetworkRequest.ManualRedirectPolicy)
-    req.setTransferTimeout(12_000)
-    req.setRawHeader(b"Authorization", ("Bearer " + key).encode("ascii"))
-    req.setRawHeader(b"Accept", b"application/json")
-    return req
+    return Request(base + "/v1/" + resource,
+                   headers={"Authorization": "Bearer " + key, "Accept": "application/json"})
+
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+class Reply:
+    def __init__(self):
+        self.status = None
+        self.data = b""
+        self.cancelled = False
+
+    def abort(self):
+        self.cancelled = True
+
+
+class ProviderNetwork(QObject):
+    finished = pyqtSignal(object)
+
+    def get(self, request):
+        reply = Reply()
+
+        def fetch():
+            try:
+                with build_opener(NoRedirect()).open(request, timeout=12) as response:
+                    data = response.read(2_000_001)
+                    if len(data) <= 2_000_000:
+                        reply.status = response.status
+                        reply.data = data
+            except HTTPError as exc:
+                reply.status = exc.code
+                exc.close()
+            except (OSError, HTTPException, ValueError):
+                pass
+            if not reply.cancelled:
+                try:
+                    self.finished.emit(reply)
+                except RuntimeError:
+                    pass  # The owning dialog closed while the request was in flight.
+
+        Thread(target=fetch, daemon=True).start()
+        return reply
 
 
 def available_models(reply):
-    status = reply.attribute(QNetworkRequest.HttpStatusCodeAttribute)
+    status = reply.status
     if status in (401, 403):
         raise ValueError(f"Kimi 拒绝了这把密钥（HTTP {status}），请检查密钥或会员权限。")
-    if status != 200 or reply.error() != QNetworkReply.NoError:
+    if status != 200:
         raise ValueError(f"无法读取模型列表（HTTP {status}）。" if status else "连接 Kimi 失败，请稍后重试。")
     try:
-        data = json.loads(bytes(reply.readAll()))["data"]
+        data = json.loads(reply.data)["data"]
         models = list(dict.fromkeys(row["id"] for row in data
                                     if isinstance(row, dict) and isinstance(row.get("id"), str) and row["id"]))
     except (ValueError, TypeError, KeyError):
@@ -64,15 +106,16 @@ def available_models(reply):
 
 
 def private_replace(path, content):
-    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as f:
-        tmp = Path(f.name)
-        try:
+    f = tempfile.NamedTemporaryFile(dir=path.parent, delete=False)
+    tmp = Path(f.name)
+    try:
+        with f:
             f.write(content)
             f.flush()
             os.fsync(f.fileno())
-            os.replace(tmp, path)
-        finally:
-            tmp.unlink(missing_ok=True)
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 def save_verified_key(new_key, expected):
@@ -85,7 +128,7 @@ def save_verified_key(new_key, expected):
     if (endpoint(env), old_key) != expected:
         raise ValueError("验证期间当前 API 配置已改变，请重新验证。")
     cc = Path.home() / ".cc-switch"
-    db = sqlite3.connect(f"file:{cc}/cc-switch.db?mode=rw", uri=True, timeout=2)
+    db = sqlite3.connect((cc / "cc-switch.db").as_uri() + "?mode=rw", uri=True, timeout=2)
     installed = None
     try:
         db.execute("BEGIN IMMEDIATE")

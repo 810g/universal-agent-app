@@ -1,15 +1,13 @@
 import json
 import math
-from datetime import datetime
-from zoneinfo import ZoneInfo
+from datetime import datetime, timedelta, timezone
 
 from PyQt5.QtCore import Qt, QTimer
-from PyQt5.QtNetwork import QNetworkAccessManager, QNetworkReply, QNetworkRequest
 from PyQt5.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout
-from provider import kimi_request
+from provider import ProviderNetwork, kimi_request
 
 
-SHANGHAI = ZoneInfo("Asia/Shanghai")
+SHANGHAI = timezone(timedelta(hours=8))
 
 
 def reset_text(raw):
@@ -85,7 +83,7 @@ class QuotaPanel(QFrame):
         self.details_btn.toggled.connect(self.details.setVisible)
         layout.addWidget(self.details)
         self.details.hide()
-        self.network = QNetworkAccessManager(self)
+        self.network = ProviderNetwork(self)
         self.network.finished.connect(self.received)
         self.reply = None
         self.last_rows = []
@@ -140,22 +138,20 @@ class QuotaPanel(QFrame):
 
     def received(self, reply):
         if reply is not self.reply:
-            reply.deleteLater()
             return
         self.reply = None
         try:
-            status = reply.attribute(QNetworkRequest.HttpStatusCodeAttribute)
+            status = reply.status
             if status in (401, 403):
                 self.last_rows = []
                 self.last_update = ""
                 raise ValueError(f"验证失败（HTTP {status}），请检查 API Key。")
-            if reply.error() != QNetworkReply.NoError or status != 200:
+            if status != 200:
                 raise ValueError(f"查询失败（HTTP {status}）" if status else "连接 Kimi 失败")
-            self.last_rows = parse_quota(json.loads(bytes(reply.readAll())))
+            self.last_rows = parse_quota(json.loads(reply.data))
             self.last_update = datetime.now(SHANGHAI).strftime("%H:%M:%S")
             self.render()
         except (ValueError, UnicodeError) as exc:
             self.render("服务返回的数据无法读取" if isinstance(exc, (json.JSONDecodeError, UnicodeError)) else str(exc))
         finally:
             self.refresh_btn.setEnabled(True)
-            reply.deleteLater()

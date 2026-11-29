@@ -1,7 +1,18 @@
 import json
+import os
+import shutil
 from pathlib import Path
 
 from PyQt5.QtCore import QObject, QProcess, QProcessEnvironment, QTimer, pyqtSignal
+
+
+def claude_executable():
+    name = "claude.exe" if os.name == "nt" else "claude"
+    native = Path.home() / ".local" / "bin" / name
+    if native.is_file():
+        return str(native)
+    # Resolve installed programs before setting the child working directory to the project.
+    return shutil.which(name) or str(native)
 
 
 class ClaudeRun(QObject):
@@ -44,7 +55,7 @@ class ClaudeRun(QObject):
         env = QProcessEnvironment.systemEnvironment()
         env.insert("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1")
         self.process.setProcessEnvironment(env)
-        self.process.start(str(Path.home() / ".local/bin/claude"), args)
+        self.process.start(claude_executable(), args)
         self.write({"type": "user", "session_id": "", "parent_tool_use_id": None,
                     "message": {"role": "user", "content": prompt}})
 
@@ -132,7 +143,7 @@ class ClaudeRun(QObject):
     def process_error(self, error):
         if error == QProcess.FailedToStart and self.active:
             self.active = False
-            self.message.emit("notice", "无法启动 Claude Code。" + self.process.errorString())
+            self.message.emit("notice", "无法启动 Claude Code，请先安装官方 CLI，再重新打开应用。" + self.process.errorString())
             self.done.emit()
 
     def finished(self, code, _status):

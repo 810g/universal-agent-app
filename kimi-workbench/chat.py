@@ -388,7 +388,7 @@ class ChatPane(QWidget):
 
     def show_ready(self):
         try:
-            settings = json.loads((Path.home() / ".claude/settings.json").read_text())
+            settings = json.loads((Path.home() / ".claude/settings.json").read_bytes())
             model = settings.get("env", {}).get("ANTHROPIC_MODEL") or "Claude Code"
         except (OSError, ValueError):
             model = "Claude Code"
