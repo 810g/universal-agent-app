@@ -1,0 +1,16 @@
+__pycache__/
+*.py[cod]
+.gradle/
+build/
+local.properties
+*.jks
+*.keystore
+*.p12
+*.pem
+.env
+.env.*
+*.sqlite*
+*.db
+window.ini
+*.apk
+!downloads/Universal-Agent-App.apk
