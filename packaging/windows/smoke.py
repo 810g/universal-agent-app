@@ -1,17 +1,18 @@
 """Exercise the installed desktop client on a Windows runner using a disposable profile."""
 import json
+from contextlib import closing
 from pathlib import Path
 import sqlite3
 import subprocess
 import tempfile
 from unittest.mock import patch
 
-from PyQt5.QtCore import QEventLoop, QMimeData, QTimer, QUrl
+from PyQt5.QtCore import QEventLoop, QMimeData, QPoint, Qt, QTimer, QUrl
+from PyQt5.QtGui import QDragEnterEvent, QDropEvent
 from PyQt5.QtTest import QTest
 from PyQt5.QtWidgets import QApplication
 
 from app import Window
-from attachments import dropped_paths
 from claude import ClaudeRun, claude_executable
 from history import History
 from provider import connection, save_verified_key
@@ -28,12 +29,13 @@ def verify(home):
     config = json.dumps({"env": {"ANTHROPIC_BASE_URL": base, "ANTHROPIC_API_KEY": "fixture"}})
     (claude / "settings.json").write_text(config, encoding="utf-8")
     (cc / "settings.json").write_text('{"currentProviderClaude":"demo"}', encoding="utf-8")
-    with sqlite3.connect(cc / "cc-switch.db") as db:
+    with closing(sqlite3.connect(cc / "cc-switch.db")) as db:
         db.execute("CREATE TABLE providers(id, app_type, is_current, settings_config, meta)")
         db.execute("INSERT INTO providers VALUES('demo','claude',1,?,'{}')", (config,))
+        db.commit()
     save_verified_key("fixture-updated", connection())
     assert connection() == (base, "fixture-updated")
-    with sqlite3.connect(cc / "cc-switch.db") as db:
+    with closing(sqlite3.connect(cc / "cc-switch.db")) as db:
         assert json.loads(db.execute("SELECT settings_config FROM providers").fetchone()[0])["env"]["ANTHROPIC_API_KEY"] == "fixture-updated"
 
     subprocess.run(["git", "init", "-q", str(project)], check=True)
@@ -51,8 +53,12 @@ def verify(home):
     mime = QMimeData()
     mime.setUrls([QUrl.fromLocalFile(str(note))])
     pane = window.current()
-    pane.attach_files(dropped_paths(mime))
-    assert pane.files == [str(note)]
+    target = pane.input.viewport()
+    for event_type in (QDragEnterEvent, QDropEvent):
+        event = event_type(QPoint(2, 2), Qt.CopyAction, mime, Qt.LeftButton, Qt.NoModifier)
+        QApplication.sendEvent(target, event)
+        assert event.isAccepted()
+    assert list(map(Path, pane.files)) == [note], pane.files
     with patch("app.subprocess.Popen") as shell:
         window.toggle_terminal()
         assert Path(shell.call_args.args[0][0]).name == "powershell.exe"
