@@ -69,7 +69,7 @@ Section "Desktop"
   CreateShortCut "$SMPROGRAMS\${PRODUCT}\${PRODUCT}.lnk" "$INSTDIR\current\runtime\pythonw.exe" '-B "$INSTDIR\current\app\app.py"' "$INSTDIR\current\app\agent.ico"
   CreateShortCut "$DESKTOP\${PRODUCT}.lnk" "$INSTDIR\current\runtime\pythonw.exe" '-B "$INSTDIR\current\app\app.py"' "$INSTDIR\current\app\agent.ico"
   WriteRegStr HKCU "${REGKEY}" "DisplayName" "${PRODUCT}"
-  WriteRegStr HKCU "${REGKEY}" "DisplayVersion" "0.3.0"
+  WriteRegStr HKCU "${REGKEY}" "DisplayVersion" "0.3.1"
   WriteRegStr HKCU "${REGKEY}" "DisplayIcon" "$INSTDIR\current\app\agent.ico"
   WriteRegStr HKCU "${REGKEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   Goto done

@@ -4,10 +4,12 @@ from PIL import Image
 from conversation import Transcript
 from icons import icon, icon_button
 from PyQt5.QtCore import QEvent, Qt, QTimer, pyqtSignal
-from PyQt5.QtWidgets import (QApplication, QDialog, QDialogButtonBox, QFileDialog, QFrame, QHBoxLayout,
+from PyQt5.QtGui import QColor
+from PyQt5.QtWidgets import (QApplication, QGraphicsDropShadowEffect, QDialog, QDialogButtonBox, QFileDialog, QFrame, QHBoxLayout,
                              QLabel, QLineEdit, QListWidget, QListWidgetItem, QMenu, QMessageBox,
                              QPlainTextEdit, QInputDialog, QPushButton, QStackedWidget, QVBoxLayout, QWidget)
 from attachments import IMAGE_TYPES, dropped_paths, pasted_image, prepare_content, transcript_text
+from routing import auto_route
 from claude import ACCESS_MODES, ClaudeRun
 from options import ChatOptions
 
@@ -158,7 +160,12 @@ class ChatPane(QWidget):
         main.addWidget(self.views, 1)
 
         composer = QFrame(objectName="composer")
-        composer.setMaximumWidth(850)
+        composer.setMaximumWidth(802)
+        shadow = QGraphicsDropShadowEffect(composer)
+        shadow.setColor(QColor(36, 44, 56, 24))
+        shadow.setBlurRadius(18)
+        shadow.setOffset(0, 3)
+        composer.setGraphicsEffect(shadow)
         self.composer = composer
         compose = QVBoxLayout(composer)
         compose.setContentsMargins(13, 10, 12, 10)
@@ -368,7 +375,7 @@ class ChatPane(QWidget):
 
     def populate_modes(self):
         self.mode_menu.clear()
-        for value, label in (("auto","自动 · 按需使用常用工具"), ("quick","轻量问答 · 无工具，低思考"),
+        for value, label in (("auto","自动 · 闲聊轻量回答，按需加载工具"), ("quick","轻量问答 · 无工具，低思考"),
                              ("manual","编程 · 完整工具集"), ("plan","计划 · 先制定方案")):
             action = self.mode_menu.addAction(label)
             action.setCheckable(True)
@@ -509,16 +516,26 @@ class ChatPane(QWidget):
             self.set_status("附件读取失败，队列已暂停：" + str(exc))
             return
         run_options = json.loads(row["options"])
-        quick = run_options.get("mode") == "quick"
-        if quick:
+        mode = run_options.get("mode")
+        route = None
+        project_prompt = None
+        if mode == "auto":
+            route = auto_route(row["body"], files, self.history.last_turn_used_tools(self.chat_id))
+            if route == "decide":
+                # Capture the project context before the current message is claimed, so a handoff sends it once.
+                project_prompt = self.history.fork_prompt(self.chat_id, prompt)
+        quick = mode == "quick" or route in ("greeting", "decide")
+        if quick and route != "greeting":
             prompt = self.history.quick_prompt(self.chat_id, prompt)
-        else:
+        elif not quick:
             prompt = self.history.fork_prompt(self.chat_id, prompt)
         if not self.history.begin_next(self.chat_id, row["id"], display, quick):
             return
         self.views.setCurrentIndex(1)
         self.transcript.add("user", display)
         self.run = ClaudeRun(self)
+        self.run.progress.connect(self.transcript.progress)
+        self.run.progress.connect(lambda _: self.set_status("") if not self.requests else None)
         self.run.delta.connect(self.transcript.stream)
         self.run.delta.connect(lambda _: self.set_status("") if not self.requests else None)
         self.run.message.connect(self.record)
@@ -533,7 +550,10 @@ class ChatPane(QWidget):
         self.set_status("正在等待回复…")
         self.changed.emit()
         run_options["access"] = self.options.get("access", "manual")
-        self.run.start(self.folder, prompt, None if quick else self.session, run_options)
+        if mode == "auto":
+            self.run.start(self.folder, prompt, self.session, run_options, route=route, project_prompt=project_prompt)
+        else:
+            self.run.start(self.folder, prompt, None if quick else self.session, run_options)
 
     def remember_session(self, session):
         self.history.set_session(self.chat_id, session)

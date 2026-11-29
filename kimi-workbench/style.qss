@@ -6,9 +6,9 @@ QMenu { background: #ffffff; border: 1px solid #dcdfe4; padding: 5px; }
 QMenu::item:selected, QMenuBar::item:selected { background: #edf1f5; color: #202328; }
 QMenu::indicator { width: 14px; height: 14px; }
 QMenu::item:checked { color: #245db4; }
-QFrame#rail, QFrame#side { background: #f8f9fa; border-right: 1px solid #e8eaed; }
+QFrame#rail, QFrame#side { background: #fafafa; border-right: 1px solid #e9eaec; }
 QLabel#brand { font-size: 20px; font-weight: 600; padding: 3px 7px; }
-QLabel#chatTitle { font-size: 15px; font-weight: 550; }
+QLabel#chatTitle { font-size: 15px; font-weight: 500; }
 QLabel#heading, QLabel#emptyTitle { font-size: 22px; font-weight: 600; }
 QLabel#emptyTitle { color: #383d43; }
 QLabel#muted, QLabel#usage { color: #626975; font-size: 12px; }
@@ -53,3 +53,10 @@ QTabWidget::pane { border: 1px solid #e5e7ea; }
 QTabBar::tab { background: #f6f7f8; padding: 6px 12px; }
 QTabBar::tab:selected { background: #ffffff; border-bottom: 2px solid #3867af; }
 QToolTip { background: #272b30; color: #ffffff; border: 0; padding: 4px; }
+QPushButton#replyUsage { font-size: 12px; color: #67707a; padding: 2px 7px; }
+QPushButton#replyUsage::menu-indicator { width: 0; }
+QToolButton#jumpLatest { background: #ffffff; border: 1px solid #d7dbe1; border-radius: 16px; }
+QToolButton#jumpLatest:hover { background: #eff3f9; }
+QTextBrowser#activityDetails { background: #f7f8fa; border-left: 2px solid #d7dce3; border-radius: 3px; padding: 8px 11px; }
+
+QFrame#chatSurface { background: #ffffff; border: 1px solid #ebeced; border-top-left-radius: 14px; border-bottom-left-radius: 14px; }

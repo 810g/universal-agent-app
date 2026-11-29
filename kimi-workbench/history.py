@@ -95,6 +95,11 @@ class History:
                 answers.clear()
         yield from answers
 
+    def last_turn_used_tools(self, chat):
+        row = self.db.execute("""SELECT 1 FROM messages WHERE chat=? AND role='tool' AND id>(
+            SELECT COALESCE(MAX(id),0) FROM messages WHERE chat=? AND role='user') LIMIT 1""", (chat, chat)).fetchone()
+        return row is not None
+
     def quick_prompt(self, chat, prompt, start=0):
         # Read backwards only as far as the four most recent visible messages.
         recent = []

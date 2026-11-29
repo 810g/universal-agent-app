@@ -3,7 +3,7 @@ import shutil
 from pathlib import Path
 
 from PyQt5.QtCore import QProcess, QProcessEnvironment, QSize, Qt, QTimer, pyqtSignal
-from PyQt5.QtGui import QColor, QFontDatabase, QImageReader, QPixmap, QSyntaxHighlighter, QTextCharFormat
+from PyQt5.QtGui import QColor, QFontDatabase, QImageReader, QPixmap, QSyntaxHighlighter, QTextCursor, QTextCharFormat
 from PyQt5.QtWidgets import (QDialog, QInputDialog, QAbstractItemView, QApplication, QComboBox, QFileSystemModel, QHBoxLayout, QLabel, QPlainTextEdit,
                              QPushButton, QSplitter, QStackedWidget, QTreeView, QVBoxLayout, QWidget)
 
@@ -78,6 +78,17 @@ class ProjectFiles(QWidget):
                                        ("\n… 仅显示前 128 KiB" if len(data) > 131072 else ""))
         except OSError as exc:
             self.text.setPlainText(str(exc))
+
+    def select_file(self, path, line):
+        index = self.model.index(str(path))
+        if index.isValid():
+            self.tree.setCurrentIndex(index)
+            self.tree.scrollTo(index)
+            if self.pages.currentWidget() is self.text:
+                block = self.text.document().findBlockByNumber(max(0, line - 1))
+                if block.isValid():
+                    self.text.setTextCursor(QTextCursor(block))
+                    self.text.centerCursor()
 
     def pick_file(self):
         if self.path:

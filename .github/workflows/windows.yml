@@ -98,5 +98,5 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           gh release create "$TAG" --verify-tag --title "通用 Agent App $TAG" \
-            --notes "桌面端更新。新对话默认自动模式，可选无工具的轻量问答。每轮工具活动和 token 用量可以展开。新增对话分支、工作树、队列编辑、定时消息、Git 暂存提交和浅色阅读布局。Ubuntu 与 Windows 安装包见下方。Android APK 沿用原版本。" \
+            --notes "自动模式按问题加载工具。普通问候走轻量请求，读文件和改代码沿用项目会话。桌面对话新增过程折叠、代码块复制、项目文件行号跳转和回到最新消息按钮。Android 安装包沿用原版。" \
             downloads/Universal-Agent-App-Ubuntu.deb downloads/Universal-Agent-App-Windows-x64-Setup.exe downloads/Universal-Agent-App.apk

@@ -2,7 +2,7 @@
 <h1 align="center">通用 Agent App</h1>
 <p align="center">在电脑上打开项目，和 Claude Code 聊代码、看改动、确认命令。出门时，用安卓端问一份文档、查一部手机。</p>
 
-<p align="center"><a href="https://github.com/ChenLing2345/universal-agent-app/releases/download/v0.3.0/Universal-Agent-App-Windows-x64-Setup.exe"><strong>下载 Windows x64</strong></a> · <a href="https://github.com/ChenLing2345/universal-agent-app/releases/latest/download/Universal-Agent-App-Ubuntu.deb"><strong>下载 Ubuntu 安装包</strong></a> · <a href="#android">Android 伴侣</a> · <a href="#comparison">和其他安卓 Agent 有什么区别</a></p>
+<p align="center"><a href="https://github.com/ChenLing2345/universal-agent-app/releases/download/v0.3.1/Universal-Agent-App-Windows-x64-Setup.exe"><strong>下载 Windows x64</strong></a> · <a href="https://github.com/ChenLing2345/universal-agent-app/releases/latest/download/Universal-Agent-App-Ubuntu.deb"><strong>下载 Ubuntu 安装包</strong></a> · <a href="#android">Android 伴侣</a> · <a href="#comparison">和其他安卓 Agent 有什么区别</a></p>
 
 ![桌面主窗口，左侧按置顶、项目和最近排列对话，右侧显示周报回复和折叠的工具活动](docs/images/desktop-workspace.png)
 
@@ -12,16 +12,16 @@
 
 把文件拖到对话区，按 **Enter** 发送，**Shift+Enter** 换行。上一轮还在运行时，新问题自动排队，可以改字、调整顺序、移除或暂停。侧栏按置顶、项目和最近对话排列，左下角显示账户剩余额度。点击额度旁的小箭头可以查看重置时间。
 
-**正文和工具分开阅读。** 每轮的命令、文件路径、工具错误及过程说明收在一行「运行记录」里，点击才展开。CLI 返回的输入、输出、缓存读写 token 也放在这里。需要你确认的操作会单独提示。正文可以复制、朗读、标记是否有帮助，也可以从任一回复继续一个新分支。分支第一次提问会携带所选回复之前的对话正文。
+**阅读回复。** 简单问题直接显示正文，回复下方的「用量」可以查看这一轮的 token。项目任务把过程说明和工具活动收在一行，例如「读取文件 2 次，执行命令 1 次」，点击可展开详情。工具权限仍会单独询问。助手的最终答复支持 Markdown、复制单个代码块，以及点击项目文件链接在侧栏定位到具体行。向上翻阅时，可点下箭头回到最新消息。
 
 | 输入框右下角的模式 | 使用场景 |
 | --- | --- |
-| 自动（新对话默认） | 模型能直接回答就结束。如需项目内容，可以调用常用的文件、检索、命令等工具，拿到结果后再回答。旧对话继续使用原来的模式。 |
+| 自动（新对话默认） | 「你好」直接走轻量问答。明确的读文件、改代码或非图片附件任务直接加载常用项目工具。其余问题先尝试在轻量请求中回答；模型判断需要项目、外部信息或更完整的上下文时，客户端在同一轮切回项目会话。 |
 | 轻量问答 | 解释概念、改一句话、问一张图。使用简短指令、低思考强度和最近最多四条正文节选，每条最多 1,200 个字符。无本地工具。 |
 | 编程 | 使用 Claude Code 在当前配置下提供的完整工具集。适合需要技能、MCP 或子任务的工作。 |
 | 计划 | 先与模型制定方案，使用 Claude Code 的计划权限。 |
 
-「自动」与「编程」复用原有的 Claude Code 会话。切换到轻量问答时，完整项目历史仍保存在本机。回到项目模式后，客户端会将最近的轻量问答节选带回原会话。窗口显示的 token 数来自 CLI 的单轮结果；Kimi 的会员剩余百分比来自单独的账户接口，按分钟刷新。实际请求、缓存命中和会员扣额由服务端决定。[Codex 公开的工具调用循环](https://openai.com/index/unrolling-the-codex-agent-loop/)
+自动模式按实际走过的阶段显示用量。意图不明显且最终需要工具时，会多一次轻量请求。项目工具沿用当前模型、项目会话和对话权限。切换到轻量问答时，完整项目历史仍保存在本机。回到项目模式后，客户端会将最近的轻量问答节选带回原会话。窗口显示的 token 数来自 CLI 的单轮结果；Kimi 的会员剩余百分比来自单独的账户接口，按分钟刷新。实际请求、缓存命中和会员扣额由服务端决定。[Codex 公开的工具调用循环](https://openai.com/index/unrolling-the-codex-agent-loop/)
 
 | 常用操作 | 在哪里 |
 | --- | --- |
@@ -48,7 +48,7 @@
 
 ### Windows
 
-1. 下载并运行 **Windows x64 安装程序**。它安装到当前用户目录，创建开始菜单和桌面快捷方式。首次安装需联网从 Python 官网和 PyPI 下载运行库，安装器逐个校验 SHA-256。程序未做 Authenticode 签名。[下载安装程序](https://github.com/ChenLing2345/universal-agent-app/releases/download/v0.3.0/Universal-Agent-App-Windows-x64-Setup.exe) · [810g 镜像](https://github.com/810g/universal-agent-app/releases/download/v0.3.0/Universal-Agent-App-Windows-x64-Setup.exe)
+1. 下载并运行 **Windows x64 安装程序**。它安装到当前用户目录，创建开始菜单和桌面快捷方式。首次安装需联网从 Python 官网和 PyPI 下载运行库，安装器逐个校验 SHA-256。程序未做 Authenticode 签名。[下载安装程序](https://github.com/ChenLing2345/universal-agent-app/releases/download/v0.3.1/Universal-Agent-App-Windows-x64-Setup.exe) · [810g 镜像](https://github.com/810g/universal-agent-app/releases/download/v0.3.1/Universal-Agent-App-Windows-x64-Setup.exe)
 2. 在这台 Windows 电脑上装好 **Claude Code** 和 **Git for Windows**。已有安装可直接使用。在 **CC Switch → Claude** 里选中自己的 **Kimi For Coding** 配置。[Claude Code 安装](https://code.claude.com/docs/en/setup) · [Git for Windows](https://gitforwindows.org/) · [CC Switch](https://github.com/farion1231/cc-switch) · [Kimi 接入说明](https://www.kimi.com/code/docs/third-party-tools/claude-code.html)
 3. 从开始菜单打开 **Universal Agent App**，点 **打开项目** 选择文件夹。第一次可以问「这个项目从哪里启动？」。窗口里的 **终端** 按钮会在这个项目目录打开独立的 PowerShell 窗口。
 

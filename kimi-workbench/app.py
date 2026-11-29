@@ -112,17 +112,25 @@ class Window(QMainWindow):
         side.addWidget(open_project)
         row.addWidget(self.side)
 
-        content = QVBoxLayout()
+        surface = QFrame(objectName="chatSurface")
+        content = QVBoxLayout(surface)
+        content.setContentsMargins(1, 1, 1, 1)
         content.setSpacing(0)
-        row.addLayout(content, 1)
+        row.addWidget(surface, 1)
         toolbar = QHBoxLayout()
-        toolbar.setContentsMargins(13, 5, 13, 5)
+        toolbar.setContentsMargins(15, 9, 13, 9)
         toolbar.setSpacing(4)
-        toolbar.addWidget(icon_button("layout-sidebar", "显示或隐藏侧栏 · Ctrl+B", self.toggle_sidebar))
+        navigation = QWidget()
+        nav = QHBoxLayout(navigation)
+        nav.setContentsMargins(6, 0, 8, 0)
+        nav.setSpacing(4)
+        nav.addWidget(icon_button("layout-sidebar", "显示或隐藏侧栏 · Ctrl+B", self.toggle_sidebar))
         self.back = icon_button("arrow-left", "后退 · Alt+Left", lambda: self.navigate(-1), 16)
         self.forward = icon_button("arrow-right", "前进 · Alt+Right", lambda: self.navigate(1), 16)
-        toolbar.addWidget(self.back)
-        toolbar.addWidget(self.forward)
+        nav.addWidget(self.back)
+        nav.addWidget(self.forward)
+        self.menuBar().setCornerWidget(navigation, Qt.TopLeftCorner)
+        toolbar.addWidget(icon_button("folder", "打开当前项目文件夹", self.open_folder, 18))
         self.title = QLabel(objectName="chatTitle")
         self.title.setTextFormat(Qt.PlainText)
         self.title.setMinimumWidth(0)
@@ -378,6 +386,7 @@ class Window(QMainWindow):
         p = ChatPane(self.history, folder, chat)
         p.transcript.forked.connect(lambda mid: self.fork_chat(p, mid))
         p.transcript.speak.connect(self.read_aloud)
+        p.transcript.project_link.connect(self.preview_link)
         self.panes[key] = p
         self.stack.addWidget(p)
         p.created.connect(lambda cid: self.created(p, cid))
@@ -561,6 +570,23 @@ class Window(QMainWindow):
         cursor.insertText(("\n\n" if pane.input.toPlainText() else "") + patch + "\n")
         pane.input.setTextCursor(cursor)
         pane.input.setFocus()
+
+    def preview_link(self, url):
+        folder = Path(self.current().folder).resolve()
+        raw = url.toLocalFile() if url.isLocalFile() else url.path()
+        try:
+            path = (folder / raw).resolve()
+            if not path.is_relative_to(folder) or not path.is_file():
+                self.statusBar().showMessage("当前项目中找不到这个文件。", 3500)
+                return
+        except (ValueError, OSError, RuntimeError):
+            self.statusBar().showMessage("无法打开此文件路径。", 3500)
+            return
+        self.changes_dock.show()
+        self.project_tabs.setCurrentWidget(self.project_files)
+        self.project_files.set_folder(str(folder))
+        line = url.fragment().removeprefix("L")
+        self.project_files.select_file(path, int(line) if line.isascii() and line.isdigit() and len(line) <= 8 else 1)
 
     def toggle_changes(self):
         self.changes_dock.setVisible(not self.changes_dock.isVisible())

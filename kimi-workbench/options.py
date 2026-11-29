@@ -158,7 +158,7 @@ class ChatOptions(QDialog):
         self.setMinimumWidth(360)
         layout = QFormLayout(self)
         self.mode = QComboBox()
-        self.mode.addItem("自动（直接回答，按需使用常用项目工具）", "auto")
+        self.mode.addItem("自动（闲聊轻量回答，文件与代码任务按需加载工具）", "auto")
         self.mode.addItem("编程（使用本对话的访问权限）", "manual")
         self.mode.addItem("轻量问答（简短上下文，无工具，低思考强度）", "quick")
         self.mode.addItem("计划（先分析并制定方案）", "plan")

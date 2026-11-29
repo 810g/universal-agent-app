@@ -1,9 +1,23 @@
 import json
 import os
 import shutil
+import secrets
 from pathlib import Path
+from routing import auto_route
 
 from PyQt5.QtCore import QObject, QProcess, QProcessEnvironment, QTimer, pyqtSignal
+
+
+FINAL_LINE = "[[FINAL]]"
+
+
+def final_body(text):
+    stripped = text.lstrip()
+    if stripped.startswith(FINAL_LINE):
+        rest = stripped[len(FINAL_LINE):]
+        if not rest or rest[0].isspace():
+            return rest.lstrip()
+    return text
 
 
 ACCESS_MODES = {
@@ -31,6 +45,7 @@ def claude_executable():
 
 class ClaudeRun(QObject):
     delta = pyqtSignal(str)
+    progress = pyqtSignal(str)
     message = pyqtSignal(str, str)
     permission = pyqtSignal(str, str, dict)
     cancel_permission = pyqtSignal(str)
@@ -40,21 +55,51 @@ class ClaudeRun(QObject):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.process = QProcess(self)
-        self.process.readyReadStandardOutput.connect(self.read_events)
-        self.process.readyReadStandardError.connect(self.read_errors)
-        self.process.finished.connect(self.finished)
-        self.process.errorOccurred.connect(self.process_error)
+        self.candidates = []
+        self.preview_text = ""
+        self.project_channel = "pending"
+        self.handoff = None
+        self.marker = ""
+        self.check_prefix = False
+        self.usage_label = ""
         self.active = False
         self.succeeded = False
+        self.process = self.new_process()
 
-    def start(self, folder, prompt, session_id, options=None):
+    def new_process(self):
+        process = QProcess(self)
+        process.readyReadStandardOutput.connect(self.read_events)
+        process.readyReadStandardError.connect(self.read_errors)
+        process.finished.connect(self.finished)
+        process.errorOccurred.connect(self.process_error)
+        return process
+
+    def start(self, folder, prompt, session_id, options=None, *, route=None, project_prompt=None):
         options = options or {}
+        if options.get("mode") == "auto":
+            route = route or auto_route(prompt if isinstance(prompt, str) else "")
+            self.usage_label = "自动 · 项目工具" if route == "project" else "自动 · 轻量问答"
+            if route == "decide":
+                self.marker = "[[PROJECT_" + secrets.token_hex(6) + "]]"
+                self.handoff = (folder, project_prompt if project_prompt is not None else prompt, session_id, options)
+            if route != "project":
+                options = {**options, "mode":"quick"}
+                session_id = None
+        self.launch(folder, prompt, session_id, options)
+
+    def launch(self, folder, prompt, session_id, options):
+        self.prefix_buffer = ""
+        self.check_prefix = bool(self.marker)
+        self.requested_tools = False
         self.active = True
+        self.succeeded = False
         self.buffer = b""
         self.errors = b""
         self.stopped = self.result_seen = False
         self.last_text = ""
+        self.candidates.clear()
+        self.preview_text = ""
+        self.project_channel = "pending"
         self.response_ids = set()
         self.quick = options.get("mode") == "quick"
         args = ["-p", "--input-format", "stream-json", "--output-format", "stream-json",
@@ -67,11 +112,16 @@ class ClaudeRun(QObject):
             args.extend(["--tools", "Read,Glob,Grep,Edit,Write,Bash,AskUserQuestion,WebFetch,WebSearch",
                          "--strict-mcp-config", "--disable-slash-commands"])
         if self.quick:
+            instruction = "直接回答用户，简单问题用简短自然的回复。根据需要使用图片和对话节选。代码用带语言的 Markdown 代码块。"
+            if self.marker:
+                instruction += ("当前是自动模式。能根据问题、图片和节选直接回答就给出最终回答。"
+                                "若需要查看或改动本地项目、运行命令、查询实时外部信息，或需要未给出的项目上下文来继续任务，"
+                                "请只输出 " + self.marker + "，客户端将接手。不要猜测文件内容或宣称已执行操作。")
             args.extend(["--bare", "--tools", "", "--strict-mcp-config", "--disable-slash-commands",
-                         "--system-prompt", "回答用户的问题，默认简洁。根据需要使用用户附上的图片或对话节选。",
+                         "--system-prompt", instruction,
                          "--no-session-persistence", "--effort", "low"])
         else:
-            args.extend(["--append-system-prompt", "对于可直接回答的问题直接回复。仅在任务需要时使用工具；同一轮内复用已有结果。"])
+            args.extend(["--append-system-prompt", "能直接回答就回答。需要操作时先使用工具，同一轮复用已有结果。开始最终回复时，第一行单独写 [[FINAL]]，客户端会隐藏该行。过程说明不用这个标记。最终回复先给结果；改了文件就说明关键改动和实际验证情况，遇到阻碍就说明原因。省略逐步运行日志。代码用带语言的 Markdown 代码块。提到修改的文件时可用项目相对链接，例如 [文件](src/main.py#L12)。"])
         if not self.quick and options.get("effort") in ("low", "high", "max"):
             args.extend(["--effort", options["effort"]])
         if session_id and not self.quick:
@@ -97,6 +147,40 @@ class ClaudeRun(QObject):
         self.process.start(claude_executable(), args)
         self.write({"type": "user", "session_id": "", "parent_tool_use_id": None,
                     "message": {"role": "user", "content": prompt}})
+
+    def stream_text(self, text):
+        # Buffer only the possible private marker. A normal answer streams as soon as it differs.
+        if self.check_prefix:
+            self.prefix_buffer += text
+            if self.marker.startswith(self.prefix_buffer.strip()):
+                return
+            text, self.prefix_buffer = self.prefix_buffer, ""
+            self.check_prefix = False
+        if self.quick:
+            self.delta.emit(text)
+        else:
+            self.preview_text += text
+            if self.project_channel == "pending":
+                prefix = self.preview_text.lstrip()
+                if prefix.startswith(FINAL_LINE) and prefix[len(FINAL_LINE):][:1].isspace():
+                    self.project_channel = "final"
+                    text = final_body(prefix)
+                elif FINAL_LINE.startswith(prefix.strip()):
+                    return
+                else:
+                    self.project_channel = "progress"
+                    text = self.preview_text
+            if text:
+                signal = self.delta if self.project_channel == "final" else self.progress
+                signal.emit(text)
+
+    def flush_activity(self):
+        text = "\n\n".join(self.candidates) or self.preview_text
+        if text and self.project_channel != "final":
+            self.message.emit("activity", final_body(text))
+        self.project_channel = "pending"
+        self.candidates.clear()
+        self.preview_text = ""
 
     def write(self, obj):
         self.process.write((json.dumps(obj, ensure_ascii=False) + "\n").encode())
@@ -133,15 +217,19 @@ class ClaudeRun(QObject):
         if kind == "stream_event":
             delta = event.get("event", {}).get("delta") or {}
             if delta.get("type") == "text_delta":
-                self.delta.emit(delta.get("text", ""))
+                self.stream_text(delta.get("text", ""))
         elif kind == "assistant":
             if event.get("message", {}).get("id"):
                 self.response_ids.add(event["message"]["id"])
             for part in event.get("message", {}).get("content", []):
                 if part.get("type") == "text" and part.get("text"):
                     self.last_text = part["text"]
-                    self.message.emit("assistant", self.last_text)
+                    if not self.quick:
+                        self.candidates.append(final_body(self.last_text))
+                    elif not self.marker or self.last_text.strip() != self.marker:
+                        self.message.emit("assistant", self.last_text)
                 elif part.get("type") == "tool_use":
+                    self.flush_activity()
                     name = part.get("name", "工具")
                     data = part.get("input") or {}
                     summary = next((data[k] for k in ("command", "file_path", "pattern", "description")
@@ -173,10 +261,15 @@ class ClaudeRun(QObject):
             self.succeeded = not event.get("is_error", False)
             result = event.get("result") or "\n".join(event.get("errors", []))
             if event.get("is_error"):
-                if result != self.last_text or not self.last_text:
+                if not self.quick or result != self.last_text or not self.last_text:
                     self.message.emit("notice", result or "Claude Code 未能完成这次请求。")
             else:
-                if result and result != self.last_text:
+                self.requested_tools = bool(self.marker and (result or self.last_text).strip() == self.marker)
+                if not self.quick:
+                    text = result or "\n\n".join(self.candidates) or self.preview_text
+                    if text:
+                        self.message.emit("assistant", final_body(text))
+                elif result and result != self.last_text and not self.requested_tools:
                     self.message.emit("assistant", result)
                 if not self.quick and event.get("session_id"):
                     self.session.emit(event["session_id"])
@@ -188,7 +281,7 @@ class ClaudeRun(QObject):
                 summary = " · ".join(fields) + " token"
                 if self.response_ids:
                     summary += f"（观察到 {len(self.response_ids)} 个模型响应）"
-                self.message.emit("usage", summary)
+                self.message.emit("usage", (self.usage_label + "   " if self.usage_label else "") + summary)
             self.process.closeWriteChannel()
         elif kind == "system" and event.get("subtype") == "api_retry":
             self.status.emit("连接中断，Claude Code 正在重试…")
@@ -220,9 +313,20 @@ class ClaudeRun(QObject):
         self.read_errors()
         self.active = False
         self.succeeded = self.succeeded and not self.stopped and code == 0
+        if not self.quick and not self.result_seen:
+            self.flush_activity()
         if self.stopped:
             self.message.emit("notice", "本轮已停止。")
         elif not self.result_seen:
             info = self.errors.decode(errors="replace").strip()
             self.message.emit("notice", info or f"Claude Code 提前退出（{code}）。")
+        if self.succeeded and self.requested_tools and self.handoff:
+            stage, self.handoff = self.handoff, None
+            self.marker = ""
+            self.usage_label = "自动 · 项目工具"
+            self.status.emit("正在加载项目工具…")
+            self.process.deleteLater()
+            self.process = self.new_process()
+            self.launch(*stage)
+            return
         self.done.emit()

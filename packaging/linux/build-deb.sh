@@ -7,7 +7,7 @@ app="$stage/usr/lib/universal-agent-app"
 install -d "$stage/DEBIAN" "$app" "$stage/usr/bin"
 cat > "$stage/DEBIAN/control" <<'CONTROL'
 Package: universal-agent-app
-Version: 0.3.0
+Version: 0.3.1
 Architecture: all
 Maintainer: Universal Agent App contributors <ChenLing2345@users.noreply.github.com>
 Depends: python3 (>= 3.9), python3-pyqt5, python3-pil, git
