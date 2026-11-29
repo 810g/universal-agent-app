@@ -69,19 +69,30 @@ jobs:
             if (-not $app.HasExited) { $null = $app.CloseMainWindow(); if (-not $app.WaitForExit(5000)) { $app.Kill() } }
           }
 
+  linux:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install the Ubuntu package and check Chinese input and Enter
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ./downloads/Universal-Agent-App-Ubuntu.deb
+          for source in kimi-workbench/*.py; do cmp "$source" "/usr/lib/universal-agent-app/${source##*/}"; done
+          QT_QPA_PLATFORM=offscreen /usr/bin/python3 -B packaging/linux/smoke.py
+
   release:
     if: startsWith(github.ref, 'refs/tags/')
-    needs: desktop
+    needs: [desktop, linux]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v5
-      - name: Publish desktop setup and Android APK
+      - name: Publish Ubuntu, Windows and Android packages
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
           gh release create "$TAG" --verify-tag --title "通用 Agent App $TAG" \
-            --notes "Windows x64 桌面安装程序和 Android APK。Windows 安装时需联网下载并校验 Python 与 Qt。Android APK 与 v0.1.0 相同。" \
-            downloads/Universal-Agent-App-Windows-x64-Setup.exe downloads/Universal-Agent-App.apk
+            --notes "Ubuntu 22.04 搜狗输入法修复。下载 Universal-Agent-App-Ubuntu.deb，关闭旧窗口后运行 sudo apt install ./Universal-Agent-App-Ubuntu.deb，再从应用菜单打开。Linux 和 Windows 桌面对话新增访问权限按钮，可选择按需询问、自动编辑或完全访问。Android APK 沿用 v0.1.0。" \
+            downloads/Universal-Agent-App-Ubuntu.deb downloads/Universal-Agent-App-Windows-x64-Setup.exe downloads/Universal-Agent-App.apk

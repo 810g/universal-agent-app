@@ -2,7 +2,7 @@
 <h1 align="center">通用 Agent App</h1>
 <p align="center">在电脑上打开项目，和 Claude Code 聊代码、看改动、确认命令。出门时，用安卓端问一份文档、查一部手机。</p>
 
-<p align="center"><a href="https://github.com/ChenLing2345/universal-agent-app/releases/download/v0.2.0/Universal-Agent-App-Windows-x64-Setup.exe"><strong>下载 Windows x64</strong></a> · <a href="#linux">运行 Linux 版</a> · <a href="#android">Android 伴侣</a> · <a href="#comparison">和其他安卓 Agent 有什么区别</a></p>
+<p align="center"><a href="https://github.com/ChenLing2345/universal-agent-app/releases/download/v0.2.1/Universal-Agent-App-Windows-x64-Setup.exe"><strong>下载 Windows x64</strong></a> · <a href="https://github.com/ChenLing2345/universal-agent-app/releases/latest/download/Universal-Agent-App-Ubuntu.deb"><strong>下载 Ubuntu 安装包</strong></a> · <a href="#android">Android 伴侣</a> · <a href="#comparison">和其他安卓 Agent 有什么区别</a></p>
 
 ![Linux 桌面主窗口，左侧是项目历史，中间是周报对话、账户额度与排队消息，右侧是脚本的 Git 差异](docs/images/desktop-workspace.png)
 
@@ -13,6 +13,10 @@
 打开项目后，把文件拖到聊天区，按 **Enter** 发送，**Shift+Enter** 换行。助手还在回答时，可以继续写下一条；消息按发送顺序排队，运行中可以停止，暂停后可以移除一条或继续队列。左侧按项目保留对话，支持搜索、置顶和归档。
 
 点 **文件与改动** 就能预览项目文件，或逐行检查 Git 的工作区改动和已暂存改动。点顶部的 **模型** 可以给当前对话换模型，**更换 API Key** 会验证新密钥并同步到 Claude Code 和 CC Switch。Kimi Code 订阅的剩余额度嵌在窗口顶部，每分钟刷新，点 **详情** 可看重置时间。
+
+每段对话标题旁都有 **访问权限**。默认「按需询问」；选「自动编辑」，Claude Code 会自动接受文件编辑，其他工具仍按规则询问；选「完全访问」，Claude Code 可直接读写文件和运行命令。已建立的对话记住选择，新对话默认按需询问。改动从下一轮开始生效，包括还在队列里的问题。计划模式使用独立的计划权限。[Claude Code 权限说明](https://code.claude.com/docs/en/permission-modes)
+
+![桌面对话右上角的访问权限菜单](docs/images/desktop-access.png)
 
 桌面端的文件读取、编辑、命令等工具由本机 **Claude Code** 提供。客户端接收它发来的确认请求，显示工具名和完整参数，再把你选的「允许一次」或「拒绝」传回 CLI。下面的例子里，你可以先看清将要执行的测试命令。
 
@@ -27,16 +31,24 @@
 
 ### Windows
 
-1. 下载并运行 **Windows x64 安装程序**。它安装到当前用户目录，创建开始菜单和桌面快捷方式。首次安装需联网从 Python 官网和 PyPI 下载运行库，安装器逐个校验 SHA-256。程序未做 Authenticode 签名。[下载安装程序](https://github.com/ChenLing2345/universal-agent-app/releases/download/v0.2.0/Universal-Agent-App-Windows-x64-Setup.exe) · [810g 镜像](https://github.com/810g/universal-agent-app/releases/download/v0.2.0/Universal-Agent-App-Windows-x64-Setup.exe)
+1. 下载并运行 **Windows x64 安装程序**。它安装到当前用户目录，创建开始菜单和桌面快捷方式。首次安装需联网从 Python 官网和 PyPI 下载运行库，安装器逐个校验 SHA-256。程序未做 Authenticode 签名。[下载安装程序](https://github.com/ChenLing2345/universal-agent-app/releases/download/v0.2.1/Universal-Agent-App-Windows-x64-Setup.exe) · [810g 镜像](https://github.com/810g/universal-agent-app/releases/download/v0.2.1/Universal-Agent-App-Windows-x64-Setup.exe)
 2. 在这台 Windows 电脑上装好 **Claude Code** 和 **Git for Windows**。已有安装可直接使用。在 **CC Switch → Claude** 里选中自己的 **Kimi For Coding** 配置。[Claude Code 安装](https://code.claude.com/docs/en/setup) · [Git for Windows](https://gitforwindows.org/) · [CC Switch](https://github.com/farion1231/cc-switch) · [Kimi 接入说明](https://www.kimi.com/code/docs/third-party-tools/claude-code.html)
 3. 从开始菜单打开 **Universal Agent App**，点 **打开项目** 选择文件夹。第一次可以问「这个项目从哪里启动？」。窗口里的 **终端** 按钮会在这个项目目录打开独立的 PowerShell 窗口。
 
-本次安装包已在 GitHub 的 Windows Server 2022 x64 环境完成安装，实际打开了主窗口，重复启动会切回已有窗口。测试还覆盖了中文路径的文件拖入、Git 差异、密钥配置写入，以及与模拟 Claude CLI 进程之间的中文消息往返。在线模型和额度接口在 Linux 上另行验证；Windows 测试使用本地测试数据。[查看 Windows 测试记录](https://github.com/ChenLing2345/universal-agent-app/actions/runs/46219902211)
+v0.2.0 安装包已在 GitHub 的 Windows Server 2022 x64 环境完成安装，实际打开了主窗口，重复启动会切回已有窗口。测试还覆盖了中文路径的文件拖入、Git 差异、密钥配置写入，以及与模拟 Claude CLI 进程之间的中文消息往返。在线模型和额度接口在 Linux 上另行验证；Windows 测试使用本地测试数据。[查看 Windows 测试记录](https://github.com/ChenLing2345/universal-agent-app/actions/runs/46219902211)
 
 <a id="linux"></a>
 ### Linux
 
-同样需要 Claude Code、Git 和已配置的 CC Switch。下面是 Ubuntu 的启动方式；内嵌项目终端使用 X11 和 xterm。
+**Ubuntu 22.04** 可以下载 Debian 安装包，在下载目录执行下面的命令，再从应用菜单打开「通用 Agent App」。安装包使用系统 Python 和 Qt。桌面端同样需要 Claude Code 和已配置的 CC Switch。[下载 Ubuntu 安装包](https://github.com/ChenLing2345/universal-agent-app/releases/latest/download/Universal-Agent-App-Ubuntu.deb) · [810g 镜像](https://github.com/810g/universal-agent-app/releases/latest/download/Universal-Agent-App-Ubuntu.deb)
+
+```sh
+sudo apt install ./Universal-Agent-App-Ubuntu.deb
+```
+
+**搜狗拼音。** v0.2.1 修复了桌面启动器未传入 `QT_IM_MODULE` 时只能打出拼音字母的问题。程序启动时读取当前会话的输入法设置。使用搜狗时，输入 `nihao`，按空格选出「你好」，再按 Enter 发送；Shift+Enter 换行。升级前请关闭已打开的旧窗口。若会话曾手动指定其他 Qt 输入法，可在终端运行 `QT_IM_MODULE=fcitx universal-agent-app`，只为本次启动选择 Fcitx。
+
+从源码运行时，在仓库根目录执行以下命令。内嵌项目终端使用 X11 和 xterm。
 
 ```sh
 sudo apt install python3-pyqt5 python3-pil python3-xlib xterm git
@@ -72,7 +84,7 @@ sudo apt install python3-pyqt5 python3-pil python3-xlib xterm git
 ## 从源码构建
 
 - **Windows 安装器**使用 NSIS 3。安装 NSIS 后，在仓库根目录执行 `makensis packaging/windows/setup.nsi`，输出在 `downloads/`。安装使用的 Python、Qt 和 Pillow 版本、下载地址与哈希都在清单中。[运行库清单](packaging/windows/runtime.json) · [Windows 验证流程](.github/workflows/windows.yml)
-- **Linux 桌面版**直接运行仓库中的 Python 入口。[桌面源码](kimi-workbench)
+- **Ubuntu 安装包**在仓库根目录运行 `./packaging/linux/build-deb.sh` 生成，输出在 `downloads/`。也可直接运行 Python 入口。[桌面源码](kimi-workbench)
 - **Android 版**使用 Java 和 Android 系统组件。需要 JDK 11 或更高版本、Android SDK Platform 34、Build Tools 34.0.0，以及 `zip` 和 `openssl`。[手机源码](agent-android/src/main)
 
 ```sh

@@ -422,7 +422,32 @@ class Window(QMainWindow):
         super().closeEvent(event)
 
 
+def configure_linux_input_method():
+    if not sys.platform.startswith("linux") or os.environ.get("QT_IM_MODULE"):
+        return
+    # Qt 5 picks its input context when QApplication is constructed. Desktop
+    # launchers do not always inherit QT_IM_MODULE from the login session.
+    hints = (os.environ.get("XMODIFIERS", "").removeprefix("@im="),
+             os.environ.get("GTK_IM_MODULE", ""))
+    for hint in hints:
+        if hint in ("fcitx", "fcitx5"):
+            os.environ["QT_IM_MODULE"] = "fcitx"
+            return
+        if hint and hint != "auto":
+            return
+    if not os.environ.get("DBUS_SESSION_BUS_ADDRESS"):
+        return
+    from PyQt5.QtDBus import QDBusConnection, QDBusMessage
+    request = QDBusMessage.createMethodCall("org.fcitx.Fcitx", "/inputmethod",
+                                            "org.fcitx.Fcitx.InputMethod", "GetCurrentIM")
+    request.setAutoStartService(False)
+    reply = QDBusConnection.sessionBus().call(request, timeout=250)
+    if reply.type() == QDBusMessage.ReplyMessage and reply.arguments() == ["sogoupinyin"]:
+        os.environ["QT_IM_MODULE"] = "fcitx"
+
+
 def main():
+    configure_linux_input_method()
     os.umask(0o077)
     quota = "--quota" in sys.argv[1:]
     name = "kimi-workbench"

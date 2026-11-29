@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Universal Agent App
+Name[zh_CN]=通用 Agent App
+Comment=Work with Claude Code in a local project
+Comment[zh_CN]=在本地项目中与 Claude Code 对话
+Exec=universal-agent-app
+Icon=universal-agent-app
+Terminal=false
+Categories=Development;
+StartupWMClass=kimi-workbench

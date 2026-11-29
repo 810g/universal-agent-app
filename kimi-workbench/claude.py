@@ -6,6 +6,20 @@ from pathlib import Path
 from PyQt5.QtCore import QObject, QProcess, QProcessEnvironment, QTimer, pyqtSignal
 
 
+ACCESS_MODES = {
+    "manual": ("按需询问", "按 Claude Code 的规则询问"),
+    "acceptEdits": ("自动编辑", "自动接受文件编辑，其他工具按规则询问"),
+    "bypassPermissions": ("完全访问", "允许读写文件和执行命令，跳过工具权限询问"),
+}
+
+
+def permission_mode(options):
+    if options.get("mode") == "plan":
+        return "plan"
+    access = options.get("access", "manual")
+    return access if access in ACCESS_MODES else "manual"
+
+
 def claude_executable():
     name = "claude.exe" if os.name == "nt" else "claude"
     native = Path.home() / ".local" / "bin" / name
@@ -43,7 +57,7 @@ class ClaudeRun(QObject):
         self.last_text = ""
         args = ["-p", "--input-format", "stream-json", "--output-format", "stream-json",
                 "--verbose", "--include-partial-messages", "--permission-mode",
-                "plan" if options.get("mode") == "plan" else "manual",
+                permission_mode(options),
                 "--permission-prompt-tool", "stdio", "--setting-sources", "user"]
         if options.get("model"):
             args.extend(["--model", options["model"]])

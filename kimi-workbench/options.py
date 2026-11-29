@@ -157,7 +157,7 @@ class ChatOptions(QDialog):
         self.setMinimumWidth(360)
         layout = QFormLayout(self)
         self.mode = QComboBox()
-        self.mode.addItem("编程（按需确认操作）", "manual")
+        self.mode.addItem("编程（使用本对话的访问权限）", "manual")
         self.mode.addItem("计划（先分析并制定方案）", "plan")
         self.mode.setCurrentIndex(max(0, self.mode.findData(current.get("mode", "manual"))))
         layout.addRow("模式", self.mode)

@@ -8,7 +8,7 @@ from PyQt5.QtWidgets import (QApplication, QDialog, QDialogButtonBox, QFileDialo
                              QLabel, QLineEdit, QListWidget, QListWidgetItem, QMenu, QMessageBox,
                              QPlainTextEdit, QPushButton, QStackedWidget, QTextBrowser, QVBoxLayout, QWidget)
 from attachments import dropped_paths, pasted_image, prepare_content, transcript_text
-from claude import ClaudeRun
+from claude import ACCESS_MODES, ClaudeRun
 from options import ChatOptions
 
 
@@ -201,7 +201,19 @@ class ChatPane(QWidget):
         self.heading = QLabel(objectName="heading")
         self.heading.setTextFormat(Qt.PlainText)
         self.heading.setWordWrap(True)
-        main.addWidget(self.heading)
+        title_row = QHBoxLayout()
+        title_row.addWidget(self.heading, 1)
+        self.access_btn = QPushButton()
+        self.access_btn.setAccessibleName("当前对话的访问权限")
+        self.access_menu = QMenu(self.access_btn)
+        self.access_btn.setMenu(self.access_menu)
+        for value, (label, description) in ACCESS_MODES.items():
+            action = self.access_menu.addAction(f"{label}　{description}")
+            action.setData(value)
+            action.setCheckable(True)
+        self.access_menu.triggered.connect(self.select_access)
+        title_row.addWidget(self.access_btn)
+        main.addLayout(title_row)
         self.path_label = QLabel(objectName="muted")
         self.path_label.setTextFormat(Qt.PlainText)
         self.path_label.setWordWrap(True)
@@ -257,6 +269,7 @@ class ChatPane(QWidget):
         self.attach_btn.setFixedWidth(38)
         controls.addWidget(self.attach_btn)
         self.options = history.options(self.draft_key())
+        self.update_access_button()
         self.mode_btn = button("", self.edit_options)
         self.mode_btn.setToolTip("选择思考强度和对话模式")
         controls.addWidget(self.mode_btn)
@@ -402,9 +415,26 @@ class ChatPane(QWidget):
             self.options.update(dialog.values())
             self.history.save_options(self.draft_key(), self.options)
             self.mode_btn.setText("计划 ▾" if self.options.get("mode") == "plan" else "编程 ▾")
+            self.update_access_button()
             if not self.run:
                 self.show_ready()
         dialog.deleteLater()
+
+    def select_access(self, action):
+        self.options["access"] = action.data()
+        self.history.save_options(self.draft_key(), self.options)
+        self.update_access_button()
+
+    def update_access_button(self):
+        access = self.options.get("access", "manual")
+        for action in self.access_menu.actions():
+            action.setChecked(action.data() == access)
+        plan = self.options.get("mode") == "plan"
+        label = "计划模式" if plan else ACCESS_MODES.get(access, ACCESS_MODES["manual"])[0]
+        self.access_btn.setText("访问权限 · " + label)
+        self.access_btn.setEnabled(not plan)
+        self.access_btn.setToolTip("计划模式使用 Claude Code 的计划权限。" if plan else
+                                   "只对当前对话生效。从下一轮开始使用，包括还在排队的消息。")
 
     def refresh_queue(self):
         selected = self.queued.currentItem()
@@ -499,7 +529,9 @@ class ChatPane(QWidget):
         self.refresh_queue()
         self.status.setText("正在等待回复…")
         self.changed.emit()
-        self.run.start(self.folder, prompt, self.session, json.loads(row["options"]))
+        run_options = json.loads(row["options"])
+        run_options["access"] = self.options.get("access", "manual")
+        self.run.start(self.folder, prompt, self.session, run_options)
 
     def remember_session(self, session):
         if self.session != session:

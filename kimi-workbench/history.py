@@ -96,6 +96,9 @@ class History:
         return json.loads(row["value"]) if row else {}
 
     def save_options(self, key, options):
+        if key.startswith("project:"):
+            # New chats in a project share draft preferences, but each grants its own access.
+            options = {k: v for k, v in options.items() if k != "access"}
         with self.db:
             self.db.execute("INSERT OR REPLACE INTO chat_options VALUES(?,?)", (key, json.dumps(options)))
 
