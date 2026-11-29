@@ -12,7 +12,15 @@ function Expand-PinnedArchive($item, $destination) {
     $archive = Join-Path $Stage 'download.zip'
     Write-Output ("Downloading {0} {1}" -f $item.name, $item.version)
     Invoke-WebRequest -UseBasicParsing -TimeoutSec 180 -Uri $item.url -OutFile $archive
-    if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne $item.sha256) {
+    $stream = [IO.File]::OpenRead($archive)
+    $hash = [Security.Cryptography.SHA256]::Create()
+    try {
+        $digest = [BitConverter]::ToString($hash.ComputeHash($stream)).Replace('-', '')
+    } finally {
+        $hash.Dispose()
+        $stream.Dispose()
+    }
+    if ($digest -ne $item.sha256) {
         throw ("Checksum mismatch for " + $item.name)
     }
     [IO.Compression.ZipFile]::ExtractToDirectory($archive, $destination)

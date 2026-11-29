@@ -35,7 +35,10 @@ class Window(QMainWindow):
         self.closing = False
         self.confirming_close = False
         self.setWindowTitle(APP_TITLE)
-        self.setWindowIcon(QIcon(str(Path(__file__).with_name("kimi-workbench.png"))))
+        icon = Path(__file__).with_name("agent.png")
+        if not icon.exists():
+            icon = Path(__file__).resolve().parents[1] / "docs/images/agent.png"
+        self.setWindowIcon(QIcon(str(icon)))
         self.setMinimumSize(760, 520)
         self.resize(1160, 760)
         root = QWidget()
