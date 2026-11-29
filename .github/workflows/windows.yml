@@ -58,13 +58,13 @@ jobs:
           $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut("$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Universal Agent App\Universal Agent App.lnk")
           $app = Start-Process -FilePath $shortcut.TargetPath -ArgumentList $shortcut.Arguments -PassThru
           try {
-            for ($i = 0; $i -lt 50 -and -not $app.MainWindowHandle -and -not $app.HasExited; $i++) {
+            for ($i = 0; $i -lt 60 -and $app.MainWindowTitle -ne '通用 Agent App' -and -not $app.HasExited; $i++) {
               Start-Sleep -Milliseconds 200
               $app.Refresh()
             }
-            if (-not $app.MainWindowHandle) { throw 'The installed shortcut did not open a native window' }
+            if ($app.MainWindowHandle -eq [IntPtr]::Zero -or $app.MainWindowTitle -ne '通用 Agent App') { throw "No desktop window: title='$($app.MainWindowTitle)' exited=$($app.HasExited)" }
             $second = Start-Process -FilePath $shortcut.TargetPath -ArgumentList $shortcut.Arguments -PassThru
-            if (-not $second.WaitForExit(5000) -or $second.ExitCode -ne 0) { throw 'Second launch did not activate the existing window' }
+            if (-not $second.WaitForExit(8000) -or $second.ExitCode -ne 0) { throw "Second launch: title='$($second.MainWindowTitle)' exited=$($second.HasExited); primary='$($app.MainWindowTitle)'" }
           } finally {
             if (-not $app.HasExited) { $null = $app.CloseMainWindow(); if (-not $app.WaitForExit(5000)) { $app.Kill() } }
           }
