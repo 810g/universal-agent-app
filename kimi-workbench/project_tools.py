@@ -52,7 +52,9 @@ class ProjectFiles(QWidget):
             self.text.setPlainText("选择文件以预览。")
 
     def preview(self, index, _previous):
-        path = Path(self.model.filePath(index))
+        self.show_file(Path(self.model.filePath(index)))
+
+    def show_file(self, path):
         self.path = path if path.is_file() else None
         self.pick.setEnabled(self.path is not None)
         self.pages.setCurrentWidget(self.text)
@@ -84,11 +86,13 @@ class ProjectFiles(QWidget):
         if index.isValid():
             self.tree.setCurrentIndex(index)
             self.tree.scrollTo(index)
-            if self.pages.currentWidget() is self.text:
-                block = self.text.document().findBlockByNumber(max(0, line - 1))
-                if block.isValid():
-                    self.text.setTextCursor(QTextCursor(block))
-                    self.text.centerCursor()
+        if self.path != path:
+            self.show_file(path)
+        if self.pages.currentWidget() is self.text:
+            block = self.text.document().findBlockByNumber(max(0, line - 1))
+            if block.isValid():
+                self.text.setTextCursor(QTextCursor(block))
+                self.text.centerCursor()
 
     def pick_file(self):
         if self.path:

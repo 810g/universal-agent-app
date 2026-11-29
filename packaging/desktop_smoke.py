@@ -112,7 +112,8 @@ def verify(root):
         rendered.code_buttons[0][1].click()
         assert QApplication.clipboard().text().rstrip("\n") == "a = 2"
         rendered.anchorClicked.emit(QUrl("demo.py#L2"))
-        assert window.project_files.path == target
+        assert window.project_files.path is not None, window.statusBar().currentMessage()
+        assert window.project_files.path.samefile(target), (window.project_files.path, target)
         assert window.project_files.text.textCursor().blockNumber() == 1
         answer.show_usage("单轮用量")
         answer.finish_turn()
