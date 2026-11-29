@@ -29,7 +29,8 @@ jobs:
         shell: pwsh
         run: |
           $installed = "$env:LOCALAPPDATA\Programs\Universal Agent App\current"
-          $fixture = New-Item "$env:RUNNER_TEMP/fixture-cli" -ItemType Directory -Force
+          $fixture = Join-Path $env:RUNNER_TEMP 'fixture-cli'
+          New-Item -Path $fixture -ItemType Directory -Force | Out-Null
           $source = @'
           using System;
           using System.Text;
@@ -46,9 +47,11 @@ jobs:
               }
           }
           '@
-          Set-Content -LiteralPath "$fixture/fixture.cs" -Value $source
-          & "$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe" /nologo /r:System.Web.Extensions.dll "/out:$fixture/claude.exe" "$fixture/fixture.cs"
+          Push-Location -LiteralPath $fixture
+          Set-Content -LiteralPath fixture.cs -Value $source
+          & "$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe" /nologo /r:System.Web.Extensions.dll /out:claude.exe fixture.cs
           if ($LASTEXITCODE) { throw 'Fixture compiler failed' }
+          Pop-Location
           $env:PATH = "$fixture;$env:PATH"
           & "$installed/runtime/python.exe" -B packaging/windows/smoke.py
           if ($LASTEXITCODE) { throw 'Desktop smoke failed' }
