@@ -39,11 +39,13 @@ Section "Desktop"
   File "../../LICENSE"
   File "agent.ico"
   RMDir /r "$INSTDIR\staging\runtime"
-  nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\install-runtime.ps1" -Stage "$INSTDIR\staging"'
-  Pop $0
+  StrCpy $1 "runtime"
+  SetOutPath "$PLUGINSDIR"
+  ExecWait '"$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe" -WindowStyle Hidden -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\install-runtime.ps1" -Stage "$INSTDIR\staging"' $0
   StrCmp $0 0 runtime_ok
     Goto failed
   runtime_ok:
+  StrCpy $1 "activate"
   ; Switch versions on the same volume so a locked running copy stays usable.
   SetOutPath "$INSTDIR"
   RMDir /r "$INSTDIR\previous"
@@ -72,7 +74,10 @@ Section "Desktop"
   failed:
   SetOutPath "$TEMP"
   RMDir /r "$INSTDIR\staging"
-  MessageBox MB_ICONSTOP "Installation failed. Check the details, close the app and retry." /SD IDOK
+  FileOpen $2 "$TEMP\Universal-Agent-App-stage.log" w
+  FileWrite $2 "$1 exit $0"
+  FileClose $2
+  MessageBox MB_ICONSTOP "Installation failed during $1. See %TEMP%\Universal-Agent-App-setup.log, close the app and retry." /SD IDOK
   SetErrorLevel 1
   Abort
   done:

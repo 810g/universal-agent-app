@@ -13,17 +13,16 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Install the distributed x64 setup
         shell: pwsh
         run: |
           $p = Start-Process .\downloads\Universal-Agent-App-Windows-x64-Setup.exe -ArgumentList '/S' -PassThru -Wait
           if ($p.ExitCode -ne 0) {
-            # Replay the runtime stage with visible diagnostics.
-            $stage = Join-Path $env:RUNNER_TEMP 'runtime-diagnostic'
-            New-Item "$stage/app" -ItemType Directory -Force
-            Copy-Item kimi-workbench/* "$stage/app"
-            powershell -NoProfile -File packaging/windows/install-runtime.ps1 -Stage $stage
+            Get-ChildItem "$env:TEMP/Universal-Agent-App-*.log" | ForEach-Object {
+              $diagnostic = (Get-Content -LiteralPath $_.FullName -Tail 32) -join ' '
+              Write-Output "::error::$diagnostic"
+            }
             throw "Setup exited with $($p.ExitCode)"
           }
       - name: Exercise the installed application
@@ -74,7 +73,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Publish desktop setup and Android APK
         env:
           GH_TOKEN: ${{ github.token }}

@@ -1,6 +1,7 @@
 param([Parameter(Mandatory=$true)][string]$Stage)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
+Start-Transcript -Path (Join-Path $env:TEMP 'Universal-Agent-App-setup.log') -Force | Out-Null
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $manifest = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'runtime.json') | ConvertFrom-Json
@@ -28,3 +29,4 @@ foreach ($wheel in $manifest.wheels) {
 $python = Join-Path $runtime 'python.exe'
 & $python -B -c 'import app, ssl, sqlite3; from PIL import Image; from PyQt5.QtWidgets import QApplication; a=QApplication([])'
 if ($LASTEXITCODE -ne 0) { throw 'The installed desktop runtime did not pass its startup check.' }
+Stop-Transcript | Out-Null
