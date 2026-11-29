@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 
 from PyQt5.QtCore import Qt, QTimer
 from PyQt5.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout
+from icons import icon_button
 from provider import ProviderNetwork, kimi_request
 
 
@@ -63,19 +64,20 @@ class QuotaPanel(QFrame):
         layout.setSpacing(4)
         row = QHBoxLayout()
         row.setSpacing(8)
-        self.summary = QLabel("剩余额度 · 正在查询…")
+        self.summary = QLabel("正在查询…")
         self.summary.setTextFormat(Qt.PlainText)
         self.summary.setWordWrap(True)
-        row.addWidget(self.summary, 1)
-        self.details_btn = QPushButton("详情")
+        row.addWidget(QLabel("剩余额度"), 1)
+        self.details_btn = icon_button("chevron-down", "额度详情", size=14)
         self.details_btn.setCheckable(True)
         self.details_btn.setToolTip("重置时间、用量明细与更新时间")
         row.addWidget(self.details_btn)
-        self.refresh_btn = QPushButton("刷新")
+        self.refresh_btn = icon_button("refresh", "刷新额度", size=14)
         self.refresh_btn.setToolTip("立即查询额度（每分钟自动更新）")
         self.refresh_btn.clicked.connect(self.refresh)
         row.addWidget(self.refresh_btn)
         layout.addLayout(row)
+        layout.addWidget(self.summary)
         self.details = QLabel()
         self.details.setWordWrap(True)
         self.details.setTextFormat(Qt.PlainText)
@@ -125,10 +127,10 @@ class QuotaPanel(QFrame):
             label = "月度总额" if title == "月度总额度" else title.removesuffix("额度")
             parts.append(f"{label} {value:.2f}%")
             details.append(f"{title}：{reset}" + (f" · {breakdown}" if breakdown else ""))
-        summary = "   ·   ".join(parts) if parts else error
+        summary = "\n".join(parts) if parts else error
         if error and parts:
             summary += "   ·   上次读数"
-        self.summary.setText("剩余额度   " + summary)
+        self.summary.setText(summary)
         if self.last_update:
             details.append(f"北京时间 {self.last_update} 更新 · 每分钟刷新")
         if error:

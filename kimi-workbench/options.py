@@ -15,6 +15,7 @@ class ModelButton(QToolButton):
     def __init__(self, parent):
         super().__init__(parent)
         self.setAccessibleName("选择当前对话模型")
+        self.setMaximumWidth(175)
         self.setPopupMode(QToolButton.InstantPopup)
         self.setMenu(QMenu(self))
         self.menu().aboutToShow.connect(self.populate)
@@ -34,8 +35,8 @@ class ModelButton(QToolButton):
             self.default = json.loads((Path.home() / ".claude/settings.json").read_bytes())["env"].get("ANTHROPIC_MODEL", "")
         except (OSError, KeyError, ValueError, AttributeError):
             self.default = ""
-        self.setText("模型  " + (model or self.default or "跟随配置"))
-        self.setToolTip("切换当前对话模型；选择后新发送的消息使用该模型。")
+        self.setText(model or self.default or "模型")
+        self.setToolTip("当前模型：" + (model or self.default or "跟随配置") + "。点击切换对话模型。")
 
     def populate(self):
         menu = self.menu()
@@ -157,7 +158,9 @@ class ChatOptions(QDialog):
         self.setMinimumWidth(360)
         layout = QFormLayout(self)
         self.mode = QComboBox()
+        self.mode.addItem("自动（直接回答，按需使用常用项目工具）", "auto")
         self.mode.addItem("编程（使用本对话的访问权限）", "manual")
+        self.mode.addItem("轻量问答（简短上下文，无工具，低思考强度）", "quick")
         self.mode.addItem("计划（先分析并制定方案）", "plan")
         self.mode.setCurrentIndex(max(0, self.mode.findData(current.get("mode", "manual"))))
         layout.addRow("模式", self.mode)

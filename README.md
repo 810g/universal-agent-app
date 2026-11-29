@@ -2,28 +2,45 @@
 <h1 align="center">通用 Agent App</h1>
 <p align="center">在电脑上打开项目，和 Claude Code 聊代码、看改动、确认命令。出门时，用安卓端问一份文档、查一部手机。</p>
 
-<p align="center"><a href="https://github.com/ChenLing2345/universal-agent-app/releases/download/v0.2.1/Universal-Agent-App-Windows-x64-Setup.exe"><strong>下载 Windows x64</strong></a> · <a href="https://github.com/ChenLing2345/universal-agent-app/releases/latest/download/Universal-Agent-App-Ubuntu.deb"><strong>下载 Ubuntu 安装包</strong></a> · <a href="#android">Android 伴侣</a> · <a href="#comparison">和其他安卓 Agent 有什么区别</a></p>
+<p align="center"><a href="https://github.com/ChenLing2345/universal-agent-app/releases/download/v0.3.0/Universal-Agent-App-Windows-x64-Setup.exe"><strong>下载 Windows x64</strong></a> · <a href="https://github.com/ChenLing2345/universal-agent-app/releases/latest/download/Universal-Agent-App-Ubuntu.deb"><strong>下载 Ubuntu 安装包</strong></a> · <a href="#android">Android 伴侣</a> · <a href="#comparison">和其他安卓 Agent 有什么区别</a></p>
 
-![Linux 桌面主窗口，左侧是项目历史，中间是周报对话、账户额度与排队消息，右侧是脚本的 Git 差异](docs/images/desktop-workspace.png)
+![桌面主窗口，左侧按置顶、项目和最近排列对话，右侧显示周报回复和折叠的工具活动](docs/images/desktop-workspace.png)
 
-*Linux 客户端实拍。周报对话、待发消息和额度使用演示数据，右侧差异来自截图中的示例 Git 仓库。*
+*Ubuntu 桌面客户端截图。周报与额度使用演示数据。*
 
 ## 在桌面项目里工作
 
-打开项目后，把文件拖到聊天区，按 **Enter** 发送，**Shift+Enter** 换行。助手还在回答时，可以继续写下一条；消息按发送顺序排队，运行中可以停止，暂停后可以移除一条或继续队列。左侧按项目保留对话，支持搜索、置顶和归档。
+把文件拖到对话区，按 **Enter** 发送，**Shift+Enter** 换行。上一轮还在运行时，新问题自动排队，可以改字、调整顺序、移除或暂停。侧栏按置顶、项目和最近对话排列，左下角显示账户剩余额度。点击额度旁的小箭头可以查看重置时间。
 
-点 **文件与改动** 就能预览项目文件，或逐行检查 Git 的工作区改动和已暂存改动。点顶部的 **模型** 可以给当前对话换模型，**更换 API Key** 会验证新密钥并同步到 Claude Code 和 CC Switch。Kimi Code 订阅的剩余额度嵌在窗口顶部，每分钟刷新，点 **详情** 可看重置时间。
+**正文和工具分开阅读。** 每轮的命令、文件路径、工具错误及过程说明收在一行「运行记录」里，点击才展开。CLI 返回的输入、输出、缓存读写 token 也放在这里。需要你确认的操作会单独提示。正文可以复制、朗读、标记是否有帮助，也可以从任一回复继续一个新分支。分支第一次提问会携带所选回复之前的对话正文。
 
-每段对话标题旁都有 **访问权限**。默认「按需询问」；选「自动编辑」，Claude Code 会自动接受文件编辑，其他工具仍按规则询问；选「完全访问」，Claude Code 可直接读写文件和运行命令。已建立的对话记住选择，新对话默认按需询问。改动从下一轮开始生效，包括还在队列里的问题。计划模式使用独立的计划权限。[Claude Code 权限说明](https://code.claude.com/docs/en/permission-modes)
+| 输入框右下角的模式 | 使用场景 |
+| --- | --- |
+| 自动（新对话默认） | 模型能直接回答就结束。如需项目内容，可以调用常用的文件、检索、命令等工具，拿到结果后再回答。旧对话继续使用原来的模式。 |
+| 轻量问答 | 解释概念、改一句话、问一张图。使用简短指令、低思考强度和最近最多四条正文节选，每条最多 1,200 个字符。无本地工具。 |
+| 编程 | 使用 Claude Code 在当前配置下提供的完整工具集。适合需要技能、MCP 或子任务的工作。 |
+| 计划 | 先与模型制定方案，使用 Claude Code 的计划权限。 |
 
-![桌面对话右上角的访问权限菜单](docs/images/desktop-access.png)
+「自动」与「编程」复用原有的 Claude Code 会话。切换到轻量问答时，完整项目历史仍保存在本机。回到项目模式后，客户端会将最近的轻量问答节选带回原会话。窗口显示的 token 数来自 CLI 的单轮结果；Kimi 的会员剩余百分比来自单独的账户接口，按分钟刷新。实际请求、缓存命中和会员扣额由服务端决定。[Codex 公开的工具调用循环](https://openai.com/index/unrolling-the-codex-agent-loop/)
+
+| 常用操作 | 在哪里 |
+| --- | --- |
+| 选模型、换密钥 | 模型在输入框右下角。点标题栏的钥匙可验证新密钥并同步到 Claude Code 和 CC Switch。 |
+| 调整权限 | 输入框左下角。按需询问、自动接受文件编辑、完全访问可按对话设置，下一轮生效，包括已排队的消息。新对话默认按需询问。 |
+| 看差异、提交 | 点标题栏的右侧栏图标。可以预览项目文件、引用选中的差异、暂存、取消暂存或提交暂存区。 |
+| 并行做另一项工作 | 通过左侧分支图标选择 Git 工作树，也可从当前提交创建独立工作树。已有对话可以在后台继续。 |
+| 查找与导航 | Ctrl+K 搜索历史，Ctrl+F 查本对话正文，Alt+← / → 后退与前进，Ctrl+Shift+P 查命令和对话。 |
+| 定时发消息 | 左侧时钟可为已有对话安排一次、每天或每周的消息。应用需保持打开，关闭期间错过的时间会跳过。 |
+| 导出与技能 | 标题栏的导出按钮保存聊天正文为 Markdown。「编辑」菜单可以插入本地 Claude Code 技能。 |
+
+![桌面端访问权限在输入框左下角，右侧可检查示例项目中的真实 Git 差异](docs/images/desktop-access.png)
 
 桌面端的文件读取、编辑、命令等工具由本机 **Claude Code** 提供。客户端接收它发来的确认请求，显示工具名和完整参数，再把你选的「允许一次」或「拒绝」传回 CLI。下面的例子里，你可以先看清将要执行的测试命令。
 
 <details>
-<summary><strong>查看桌面工具确认与文件预览截图</strong></summary>
+<summary><strong>查看工具确认窗口</strong></summary>
 
-![Linux 桌面操作确认窗口显示完整测试命令，右侧仍可见所选周报的文件预览](docs/images/desktop-approval.png)
+![工具确认窗口显示测试命令和完整参数](docs/images/desktop-approval.png)
 
 *同一示例项目，演示一次 Bash 工具请求。*
 
@@ -31,11 +48,11 @@
 
 ### Windows
 
-1. 下载并运行 **Windows x64 安装程序**。它安装到当前用户目录，创建开始菜单和桌面快捷方式。首次安装需联网从 Python 官网和 PyPI 下载运行库，安装器逐个校验 SHA-256。程序未做 Authenticode 签名。[下载安装程序](https://github.com/ChenLing2345/universal-agent-app/releases/download/v0.2.1/Universal-Agent-App-Windows-x64-Setup.exe) · [810g 镜像](https://github.com/810g/universal-agent-app/releases/download/v0.2.1/Universal-Agent-App-Windows-x64-Setup.exe)
+1. 下载并运行 **Windows x64 安装程序**。它安装到当前用户目录，创建开始菜单和桌面快捷方式。首次安装需联网从 Python 官网和 PyPI 下载运行库，安装器逐个校验 SHA-256。程序未做 Authenticode 签名。[下载安装程序](https://github.com/ChenLing2345/universal-agent-app/releases/download/v0.3.0/Universal-Agent-App-Windows-x64-Setup.exe) · [810g 镜像](https://github.com/810g/universal-agent-app/releases/download/v0.3.0/Universal-Agent-App-Windows-x64-Setup.exe)
 2. 在这台 Windows 电脑上装好 **Claude Code** 和 **Git for Windows**。已有安装可直接使用。在 **CC Switch → Claude** 里选中自己的 **Kimi For Coding** 配置。[Claude Code 安装](https://code.claude.com/docs/en/setup) · [Git for Windows](https://gitforwindows.org/) · [CC Switch](https://github.com/farion1231/cc-switch) · [Kimi 接入说明](https://www.kimi.com/code/docs/third-party-tools/claude-code.html)
 3. 从开始菜单打开 **Universal Agent App**，点 **打开项目** 选择文件夹。第一次可以问「这个项目从哪里启动？」。窗口里的 **终端** 按钮会在这个项目目录打开独立的 PowerShell 窗口。
 
-v0.2.0 安装包已在 GitHub 的 Windows Server 2022 x64 环境完成安装，实际打开了主窗口，重复启动会切回已有窗口。测试还覆盖了中文路径的文件拖入、Git 差异、密钥配置写入，以及与模拟 Claude CLI 进程之间的中文消息往返。在线模型和额度接口在 Linux 上另行验证；Windows 测试使用本地测试数据。[查看 Windows 测试记录](https://github.com/ChenLing2345/universal-agent-app/actions/runs/46219902211)
+每次发布都会在 Windows Server 2022 x64 上安装分发包，打开主窗口，并检查中文拖放、项目差异及与本地测试 CLI 的消息往返。Ubuntu 22.04 同时检查输入法组合、回车发送和对话权限。两端还检查活动折叠、用量、分支、队列与 Git 工作树。[查看桌面版测试记录](https://github.com/ChenLing2345/universal-agent-app/actions/workflows/windows.yml)
 
 <a id="linux"></a>
 ### Linux
@@ -51,7 +68,7 @@ sudo apt install ./Universal-Agent-App-Ubuntu.deb
 从源码运行时，在仓库根目录执行以下命令。内嵌项目终端使用 X11 和 xterm。
 
 ```sh
-sudo apt install python3-pyqt5 python3-pil python3-xlib xterm git
+sudo apt install python3-pyqt5 python3-pil python3-xlib xterm git python3-speechd speech-dispatcher
 /usr/bin/python3 -B kimi-workbench/app.py
 ```
 

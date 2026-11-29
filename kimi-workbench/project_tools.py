@@ -4,7 +4,7 @@ from pathlib import Path
 
 from PyQt5.QtCore import QProcess, QProcessEnvironment, QSize, Qt, QTimer, pyqtSignal
 from PyQt5.QtGui import QColor, QFontDatabase, QImageReader, QPixmap, QSyntaxHighlighter, QTextCharFormat
-from PyQt5.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QFileSystemModel, QHBoxLayout, QLabel, QPlainTextEdit,
+from PyQt5.QtWidgets import (QDialog, QInputDialog, QAbstractItemView, QApplication, QComboBox, QFileSystemModel, QHBoxLayout, QLabel, QPlainTextEdit,
                              QPushButton, QSplitter, QStackedWidget, QTreeView, QVBoxLayout, QWidget)
 
 
@@ -86,7 +86,7 @@ class ProjectFiles(QWidget):
 
 class DiffColors(QSyntaxHighlighter):
     def highlightBlock(self, text):
-        for prefix, color in (("@@", "#a9ceff"), ("+", "#ace4c1"), ("-", "#f0aba9")):
+        for prefix, color in (("@@", "#245a9b"), ("+", "#207447"), ("-", "#ac3836")):
             if text.startswith(prefix):
                 fmt = QTextCharFormat()
                 fmt.setForeground(QColor(color))
@@ -95,6 +95,8 @@ class DiffColors(QSyntaxHighlighter):
 
 
 class Changes(QWidget):
+    quoted = pyqtSignal(str)
+
     def __init__(self):
         super().__init__()
         self.folder = self.root = None
@@ -117,6 +119,74 @@ class Changes(QWidget):
         self.view.setAccessibleName("Git 差异")
         self.colors = DiffColors(self.view.document())
         box.addWidget(self.view)
+        self.quote = QPushButton("将选中的差异加入消息")
+        self.quote.setEnabled(False)
+        self.view.copyAvailable.connect(self.quote.setEnabled)
+        self.quote.clicked.connect(self.quote_selection)
+        box.addWidget(self.quote)
+        git_row = QHBoxLayout()
+        self.stage = QPushButton("暂存文件")
+        self.stage.clicked.connect(self.stage_selected)
+        self.stage.setEnabled(False)
+        self.commit = QPushButton("提交暂存区…")
+        self.commit.clicked.connect(self.commit_staged)
+        self.commit.setEnabled(False)
+        git_row.addWidget(self.stage)
+        git_row.addWidget(self.commit)
+        box.addLayout(git_row)
+
+    def stage_selected(self):
+        selected = self.files.currentData()
+        if not selected or not self.root:
+            return
+        state, name = selected
+        args = ["reset", "--quiet", "--", name] if state == "已暂存" else ["add", "--", name]
+        self.write_git(args, self.stage.text())
+
+    def commit_staged(self):
+        message, ok = QInputDialog.getMultiLineText(self, "提交整个暂存区", "提交说明（包含此仓库所有已暂存文件）")
+        if ok and message.strip():
+            self.write_git(["commit", "-m", message.strip()], "提交暂存区")
+
+    def write_git(self, args, title):
+        # Keep the read-only diff processes independently cancellable when the selection changes.
+        class GitProgress(QDialog):
+            def reject(self):
+                if proc.state() == QProcess.NotRunning:
+                    super().reject()
+        dialog = GitProgress(self)
+        dialog.setWindowTitle(title)
+        layout = QVBoxLayout(dialog)
+        status = QLabel("正在运行 Git…")
+        status.setTextFormat(Qt.PlainText)
+        status.setWordWrap(True)
+        layout.addWidget(status)
+        close = QPushButton("关闭")
+        layout.addWidget(close)
+        close.setEnabled(False)
+        close.clicked.connect(dialog.accept)
+        proc = QProcess(dialog)
+        proc.setProcessChannelMode(QProcess.MergedChannels)
+        proc.setWorkingDirectory(self.root)
+        def complete(code):
+            result = bytes(proc.readAllStandardOutput()).decode(errors="replace").strip()
+            status.setText(result[-4000:] or ("已完成" if code == 0 else proc.errorString()))
+            close.setEnabled(True)
+            if code == 0:
+                dialog.accept()
+        proc.finished.connect(lambda code, _: complete(code))
+        proc.errorOccurred.connect(lambda e: complete(-1) if e == QProcess.FailedToStart else None)
+        proc.start(shutil.which("git") or "git", ["--literal-pathspecs", *args])
+        proc.closeWriteChannel()
+        dialog.exec_()
+        dialog.deleteLater()
+        self.refresh()
+
+    def quote_selection(self):
+        selected = self.files.currentData()
+        text = self.view.textCursor().selectedText().replace("\u2029", "\n")
+        if selected and text:
+            self.quoted.emit(selected[1] + "\n```diff\n" + text + "\n```")
 
     def set_folder(self, folder):
         self.folder = folder
@@ -175,6 +245,8 @@ class Changes(QWidget):
     def refresh(self):
         if not self.folder:
             return
+        self.stage.setEnabled(False)
+        self.commit.setEnabled(False)
         self.previous_selection = self.files.currentData()
         self.files.clear()
         self.view.setPlainText("正在读取项目改动…")
@@ -205,6 +277,7 @@ class Changes(QWidget):
                 self.files.addItem(f"{state} · {name}", (state, name))
                 if self.previous_selection == (state, name):
                     chosen = self.files.count() - 1
+        self.commit.setEnabled(any(self.files.itemData(i)[0] == "已暂存" for i in range(self.files.count())))
         self.files.setCurrentIndex(chosen)
         self.files.blockSignals(False)
         if self.files.count():
@@ -217,6 +290,8 @@ class Changes(QWidget):
         if not selection:
             return
         state, name = selection
+        self.stage.setEnabled(True)
+        self.stage.setText("取消暂存" if state == "已暂存" else "暂存文件")
         args = ["diff", "--no-ext-diff", "--no-textconv", "--no-color"]
         if state == "已暂存":
             args.append("--cached")

@@ -55,6 +55,8 @@ jobs:
           $env:PATH = "$fixture;$env:PATH"
           & "$installed/runtime/python.exe" -B packaging/windows/smoke.py
           if ($LASTEXITCODE) { throw 'Desktop smoke failed' }
+          & "$installed/runtime/python.exe" -B packaging/desktop_smoke.py
+          if ($LASTEXITCODE) { throw 'Conversation and queue checks failed' }
           $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut("$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Universal Agent App\Universal Agent App.lnk")
           $app = Start-Process -FilePath $shortcut.TargetPath -ArgumentList $shortcut.Arguments -PassThru
           try {
@@ -78,7 +80,9 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends ./downloads/Universal-Agent-App-Ubuntu.deb
           for source in kimi-workbench/*.py; do cmp "$source" "/usr/lib/universal-agent-app/${source##*/}"; done
+          for asset in kimi-workbench/assets/*; do cmp "$asset" "/usr/lib/universal-agent-app/assets/${asset##*/}"; done
           QT_QPA_PLATFORM=offscreen /usr/bin/python3 -B packaging/linux/smoke.py
+          QT_QPA_PLATFORM=offscreen PYTHONPATH=/usr/lib/universal-agent-app /usr/bin/python3 -B packaging/desktop_smoke.py
 
   release:
     if: startsWith(github.ref, 'refs/tags/')
@@ -94,5 +98,5 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           gh release create "$TAG" --verify-tag --title "通用 Agent App $TAG" \
-            --notes "Ubuntu 22.04 搜狗输入法修复。下载 Universal-Agent-App-Ubuntu.deb，关闭旧窗口后运行 sudo apt install ./Universal-Agent-App-Ubuntu.deb，再从应用菜单打开。Linux 和 Windows 桌面对话新增访问权限按钮，可选择按需询问、自动编辑或完全访问。Android APK 沿用 v0.1.0。" \
+            --notes "桌面端更新。新对话默认自动模式，可选无工具的轻量问答。每轮工具活动和 token 用量可以展开。新增对话分支、工作树、队列编辑、定时消息、Git 暂存提交和浅色阅读布局。Ubuntu 与 Windows 安装包见下方。Android APK 沿用原版本。" \
             downloads/Universal-Agent-App-Ubuntu.deb downloads/Universal-Agent-App-Windows-x64-Setup.exe downloads/Universal-Agent-App.apk

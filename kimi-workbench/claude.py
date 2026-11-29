@@ -55,18 +55,43 @@ class ClaudeRun(QObject):
         self.errors = b""
         self.stopped = self.result_seen = False
         self.last_text = ""
+        self.response_ids = set()
+        self.quick = options.get("mode") == "quick"
         args = ["-p", "--input-format", "stream-json", "--output-format", "stream-json",
                 "--verbose", "--include-partial-messages", "--permission-mode",
                 permission_mode(options),
                 "--permission-prompt-tool", "stdio", "--setting-sources", "user"]
         if options.get("model"):
             args.extend(["--model", options["model"]])
-        if options.get("effort") in ("low", "high", "max"):
+        if options.get("mode") == "auto":
+            args.extend(["--tools", "Read,Glob,Grep,Edit,Write,Bash,AskUserQuestion,WebFetch,WebSearch",
+                         "--strict-mcp-config", "--disable-slash-commands"])
+        if self.quick:
+            args.extend(["--bare", "--tools", "", "--strict-mcp-config", "--disable-slash-commands",
+                         "--system-prompt", "回答用户的问题，默认简洁。根据需要使用用户附上的图片或对话节选。",
+                         "--no-session-persistence", "--effort", "low"])
+        else:
+            args.extend(["--append-system-prompt", "对于可直接回答的问题直接回复。仅在任务需要时使用工具；同一轮内复用已有结果。"])
+        if not self.quick and options.get("effort") in ("low", "high", "max"):
             args.extend(["--effort", options["effort"]])
-        if session_id:
+        if session_id and not self.quick:
             args.extend(["--resume", session_id])
         self.process.setWorkingDirectory(folder)
         env = QProcessEnvironment.systemEnvironment()
+        if self.quick:
+            # Bare mode reads API credentials from the environment. Keep the key bound to its configured endpoint.
+            from provider import connection, settings_path
+            try:
+                base, key = connection()
+                if key:
+                    env.insert("ANTHROPIC_BASE_URL", base)
+                    env.remove("ANTHROPIC_AUTH_TOKEN")
+                    env.insert("ANTHROPIC_API_KEY", key)
+                    config = json.loads(settings_path().read_bytes()).get("env", {})
+                    if config.get("ANTHROPIC_MODEL"):
+                        env.insert("ANTHROPIC_MODEL", config["ANTHROPIC_MODEL"])
+            except (ValueError, OSError):
+                pass
         env.insert("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1")
         self.process.setProcessEnvironment(env)
         self.process.start(claude_executable(), args)
@@ -96,11 +121,22 @@ class ClaudeRun(QObject):
 
     def handle(self, event):
         kind = event.get("type")
+        if event.get("parent_tool_use_id") and kind in ("assistant", "stream_event", "user"):
+            if kind == "assistant":
+                message = event.get("message", {})
+                if message.get("id"):
+                    self.response_ids.add(message["id"])
+                for part in message.get("content", []):
+                    if part.get("type") == "tool_use":
+                        self.message.emit("tool", str(part.get("name") or "工具") + "  （子任务）")
+            return
         if kind == "stream_event":
             delta = event.get("event", {}).get("delta") or {}
             if delta.get("type") == "text_delta":
                 self.delta.emit(delta.get("text", ""))
         elif kind == "assistant":
+            if event.get("message", {}).get("id"):
+                self.response_ids.add(event["message"]["id"])
             for part in event.get("message", {}).get("content", []):
                 if part.get("type") == "text" and part.get("text"):
                     self.last_text = part["text"]
@@ -111,9 +147,17 @@ class ClaudeRun(QObject):
                     summary = next((data[k] for k in ("command", "file_path", "pattern", "description")
                                     if isinstance(data.get(k), str)), "")
                     self.message.emit("tool", (name + "  " + summary).strip())
-                    self.status.emit("正在使用 " + name)
-            if event.get("session_id") and not event.get("error"):
+
+            if not self.quick and event.get("session_id") and not event.get("error"):
                 self.session.emit(event["session_id"])
+        elif kind == "user":
+            parts = event.get("message", {}).get("content", [])
+            for part in parts if isinstance(parts, list) else []:
+                if isinstance(part, dict) and part.get("type") == "tool_result" and part.get("is_error"):
+                    reason = part.get("content", "")
+                    if isinstance(reason, list):
+                        reason = " ".join(x.get("text", "") for x in reason if isinstance(x, dict))
+                    self.message.emit("tool_error", "工具返回失败：" + str(reason)[:600])
         elif kind == "control_request":
             req = event.get("request", {})
             if req.get("subtype") == "can_use_tool":
@@ -132,10 +176,19 @@ class ClaudeRun(QObject):
                 if result != self.last_text or not self.last_text:
                     self.message.emit("notice", result or "Claude Code 未能完成这次请求。")
             else:
-                if not self.last_text and result:
+                if result and result != self.last_text:
                     self.message.emit("assistant", result)
-                if event.get("session_id"):
+                if not self.quick and event.get("session_id"):
                     self.session.emit(event["session_id"])
+            usage = event.get("usage") or {}
+            fields = [f"{label} {usage[key]:,}" for key, label in (
+                ("input_tokens","输入"), ("output_tokens","输出"), ("cache_read_input_tokens","缓存读取"),
+                ("cache_creation_input_tokens","缓存写入")) if isinstance(usage.get(key), int)]
+            if fields:
+                summary = " · ".join(fields) + " token"
+                if self.response_ids:
+                    summary += f"（观察到 {len(self.response_ids)} 个模型响应）"
+                self.message.emit("usage", summary)
             self.process.closeWriteChannel()
         elif kind == "system" and event.get("subtype") == "api_retry":
             self.status.emit("连接中断，Claude Code 正在重试…")

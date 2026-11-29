@@ -1,13 +1,13 @@
 import json
 from pathlib import Path
 from PIL import Image
+from conversation import Transcript
+from icons import icon, icon_button
 from PyQt5.QtCore import QEvent, Qt, QTimer, pyqtSignal
-from PyQt5.QtGui import (QColor, QDesktopServices, QFont, QTextCharFormat, QTextCursor,
-                         QTextDocument, QTextDocumentFragment)
 from PyQt5.QtWidgets import (QApplication, QDialog, QDialogButtonBox, QFileDialog, QFrame, QHBoxLayout,
                              QLabel, QLineEdit, QListWidget, QListWidgetItem, QMenu, QMessageBox,
-                             QPlainTextEdit, QPushButton, QStackedWidget, QTextBrowser, QVBoxLayout, QWidget)
-from attachments import dropped_paths, pasted_image, prepare_content, transcript_text
+                             QPlainTextEdit, QInputDialog, QPushButton, QStackedWidget, QVBoxLayout, QWidget)
+from attachments import IMAGE_TYPES, dropped_paths, pasted_image, prepare_content, transcript_text
 from claude import ACCESS_MODES, ClaudeRun
 from options import ChatOptions
 
@@ -48,90 +48,6 @@ class MessageInput(QPlainTextEdit):
             event.accept()
             return
         super().keyPressEvent(event)
-
-
-class Transcript(QTextBrowser):
-    labels = {"user": ("你", "#b1c9fc"), "assistant": ("助手", "#ace4c1"),
-              "tool": ("工具", "#b7c4d5"), "notice": ("运行提示", "#efc493")}
-
-    def __init__(self):
-        super().__init__()
-        self.setOpenLinks(False)
-        self.anchorClicked.connect(self.open_link)
-        self.document().setDocumentMargin(12)
-        self.setAccessibleName("对话记录")
-        self.live_start = None
-        self.partial = ""
-
-    def loadResource(self, kind, url):
-        return None  # Messages can contain links. Loading media requires a separate action.
-
-    def open_link(self, url):
-        if url.scheme() in ("https", "http"):
-            QDesktopServices.openUrl(url)
-
-    def tail(self):
-        cursor = QTextCursor(self.document())
-        cursor.movePosition(QTextCursor.End)
-        return cursor
-
-    def at_bottom(self):
-        bar = self.verticalScrollBar()
-        return bar.value() >= bar.maximum() - 40
-
-    def follow(self, enabled):
-        if enabled:
-            self.verticalScrollBar().setValue(self.verticalScrollBar().maximum())
-
-    def header(self, role):
-        cursor = self.tail()
-        if not self.document().isEmpty():
-            cursor.insertBlock()
-            cursor.insertBlock()
-        label, color = self.labels[role]
-        fmt = QTextCharFormat()
-        fmt.setForeground(QColor(color))
-        fmt.setFontWeight(QFont.DemiBold)
-        cursor.insertText(label, fmt)
-        cursor.insertBlock()
-        cursor.setCharFormat(QTextCharFormat())
-        return cursor
-
-    def stream(self, text):
-        follow = self.at_bottom()
-        if self.live_start is None:
-            cursor = self.header("assistant")
-            self.live_start = cursor.position()
-        else:
-            cursor = self.tail()
-        cursor.insertText(text, QTextCharFormat())
-        self.partial += text
-        self.follow(follow)
-
-    def add(self, role, body):
-        follow = self.at_bottom()
-        if role == "assistant" and self.live_start is not None:
-            cursor = self.tail()
-            cursor.setPosition(self.live_start, QTextCursor.KeepAnchor)
-            cursor.removeSelectedText()
-            self.live_start = None
-            self.partial = ""
-        else:
-            cursor = self.header(role)
-        if role == "assistant":
-            doc = QTextDocument()
-            features = QTextDocument.MarkdownFeatures(
-                QTextDocument.MarkdownDialectGitHub | QTextDocument.MarkdownNoHTML)
-            doc.setMarkdown(body, features)
-            cursor.insertFragment(QTextDocumentFragment(doc))
-        else:
-            cursor.insertText(body, QTextCharFormat())
-        self.follow(follow)
-
-    def reset(self):
-        self.clear()
-        self.partial = ""
-        self.live_start = None
 
 
 class Approval(QDialog):
@@ -196,13 +112,12 @@ class ChatPane(QWidget):
         self.closing = False
         self.requests = {}
         main = QVBoxLayout(self)
-        main.setContentsMargins(22, 14, 22, 16)
+        main.setContentsMargins(10, 0, 10, 15)
         main.setSpacing(8)
         self.heading = QLabel(objectName="heading")
         self.heading.setTextFormat(Qt.PlainText)
-        self.heading.setWordWrap(True)
-        title_row = QHBoxLayout()
-        title_row.addWidget(self.heading, 1)
+        self.heading.setParent(self)
+        self.heading.hide()
         self.access_btn = QPushButton()
         self.access_btn.setAccessibleName("当前对话的访问权限")
         self.access_menu = QMenu(self.access_btn)
@@ -212,15 +127,22 @@ class ChatPane(QWidget):
             action.setData(value)
             action.setCheckable(True)
         self.access_menu.triggered.connect(self.select_access)
-        title_row.addWidget(self.access_btn)
-        main.addLayout(title_row)
-        self.path_label = QLabel(objectName="muted")
-        self.path_label.setTextFormat(Qt.PlainText)
-        self.path_label.setWordWrap(True)
-        main.addWidget(self.path_label)
-        line = QFrame(objectName="line")
-        line.setFixedHeight(1)
-        main.addWidget(line)
+        self.access_btn.setObjectName("access")
+        self.find_bar = QWidget()
+        find = QHBoxLayout(self.find_bar)
+        find.setContentsMargins(6, 0, 6, 0)
+        self.find_box = QLineEdit()
+        self.find_box.setPlaceholderText("在此对话中查找")
+        self.find_result = QLabel(objectName="muted")
+        self.find_box.textChanged.connect(lambda _: self.find_in_chat())
+        self.find_box.returnPressed.connect(self.find_in_chat)
+        find.addWidget(self.find_box, 1)
+        find.addWidget(self.find_result)
+        find.addWidget(icon_button("arrow-up", "上一处", lambda: self.find_in_chat(True)))
+        find.addWidget(icon_button("arrow-down", "下一处", self.find_in_chat))
+        find.addWidget(icon_button("x", "关闭查找", self.find_bar.hide))
+        main.addWidget(self.find_bar)
+        self.find_bar.hide()
         self.views = QStackedWidget()
         empty = QWidget()
         center = QVBoxLayout(empty)
@@ -231,10 +153,12 @@ class ChatPane(QWidget):
         center.addStretch()
         self.views.addWidget(empty)
         self.transcript = Transcript()
+        self.transcript.rated.connect(history.rate)
         self.views.addWidget(self.transcript)
         main.addWidget(self.views, 1)
 
         composer = QFrame(objectName="composer")
+        composer.setMaximumWidth(850)
         self.composer = composer
         compose = QVBoxLayout(composer)
         compose.setContentsMargins(13, 10, 12, 10)
@@ -246,7 +170,10 @@ class ChatPane(QWidget):
         queue_header.addWidget(self.queue_label, 1)
         self.resume_btn = button("继续队列", self.start_next)
         queue_header.addWidget(self.resume_btn)
-        queue_header.addWidget(button("移除选中", self.withdraw))
+        queue_header.addWidget(icon_button("pencil", "编辑排队消息", self.edit_pending, 15))
+        queue_header.addWidget(icon_button("arrow-up", "提前发送", lambda: self.move_pending(-1), 15))
+        queue_header.addWidget(icon_button("arrow-down", "延后发送", lambda: self.move_pending(1), 15))
+        queue_header.addWidget(icon_button("x", "移除选中", self.withdraw, 15))
         queue_layout.addLayout(queue_header)
         self.queued = QListWidget()
         self.queued.setAccessibleName("按发送顺序排列的待发送消息")
@@ -254,8 +181,8 @@ class ChatPane(QWidget):
         queue_layout.addWidget(self.queued)
         compose.addWidget(self.queue_box)
         self.input = MessageInput()
-        self.input.setFixedHeight(74)
-        self.input.setPlaceholderText("输入消息或拖入附件…  Enter 发送，Shift+Enter 换行")
+        self.input.setFixedHeight(62)
+        self.input.setPlaceholderText("输入消息，或将文件拖到这里…")
         self.input.setAccessibleName("消息输入框")
         self.input.setTabChangesFocus(True)
         self.input.submitted.connect(self.send)
@@ -263,38 +190,56 @@ class ChatPane(QWidget):
         self.file_row = QHBoxLayout()
         compose.insertLayout(1, self.file_row)
         controls = QHBoxLayout()
-        self.attach_btn = button("＋", self.choose_files)
+        self.attach_btn = icon_button("plus", "添加附件", self.choose_files)
         self.attach_btn.setAccessibleName("添加附件")
         self.attach_btn.setToolTip("添加文件或图片，也可拖入输入框或粘贴截图")
         self.attach_btn.setFixedWidth(38)
         controls.addWidget(self.attach_btn)
         self.options = history.options(self.draft_key())
+        self.options.setdefault("mode", "manual" if chat else "auto")
         self.update_access_button()
-        self.mode_btn = button("", self.edit_options)
+        self.mode_btn = QPushButton()
+        self.mode_btn.setAccessibleName("选择调用模式与思考强度")
+        self.mode_menu = QMenu(self.mode_btn)
+        self.mode_btn.setMenu(self.mode_menu)
+        self.mode_menu.aboutToShow.connect(self.populate_modes)
         self.mode_btn.setToolTip("选择思考强度和对话模式")
-        controls.addWidget(self.mode_btn)
+        controls.addWidget(self.access_btn)
         self.input.files_dropped.connect(self.attach_files)
         self.input.image_pasted.connect(self.attach_image)
         self.approval_btn = button("查看确认", self.show_request)
         self.approval_btn.hide()
         controls.addWidget(self.approval_btn)
         self.status = QLabel(objectName="muted")
-        controls.addWidget(self.status, 1)
-        self.stop_btn = button("停止", self.stop_current)
+        self.status.setWordWrap(True)
+        compose.insertWidget(0, self.status)
+        controls.addStretch()
+        self.model_layout = QHBoxLayout()
+        self.model_layout.setContentsMargins(0, 0, 0, 0)
+        controls.addLayout(self.model_layout)
+        controls.addWidget(self.mode_btn)
+        self.stop_btn = icon_button("square", "停止", self.stop_current, 15)
         self.stop_btn.setToolTip("停止本轮并暂停队列")
         self.stop_btn.hide()
         controls.addWidget(self.stop_btn)
-        self.send_btn = button("发送", self.send, "send")
+        self.send_btn = icon_button("arrow-up", "发送", self.send, 20)
+        self.send_btn.setObjectName("send")
+        self.send_btn.setIcon(icon("arrow-up", "#ffffff", 20))
+        self.send_btn.setFixedSize(34, 34)
         self.send_btn.setToolTip("Enter 发送，Shift+Enter 换行")
         controls.addWidget(self.send_btn)
         compose.addLayout(controls)
-        main.addWidget(composer)
+        cradle = QHBoxLayout()
+        cradle.setContentsMargins(10, 0, 10, 0)
+        cradle.addWidget(composer)
+        main.addLayout(cradle)
 
         self.heading.setText(chat["title"] if chat else "新对话")
-        self.path_label.setText(self.folder)
+
         if chat:
-            for role, body in history.messages(self.chat_id):
-                self.transcript.add(role, body)
+            for message in history.messages(self.chat_id):
+                self.transcript.add(message["role"], message["body"], message["id"], message["rating"])
+            self.transcript.finish_turn()
             self.views.setCurrentIndex(1)
         text, self.files = history.draft(self.draft_key())
         self.input.setPlainText(text)
@@ -399,22 +344,51 @@ class ChatPane(QWidget):
             dialog.hide()
         super().hideEvent(event)
 
+    def update_mode_label(self):
+        mode = {"auto": "自动", "plan": "计划", "quick": "轻量问答"}.get(self.options.get("mode"), "编程")
+        effort = {"high":"高", "max":"最高", "low":"低"}.get(self.options.get("effort"))
+        self.mode_btn.setText(mode + (" · " + effort if effort and mode != "轻量问答" else ""))
+
     def show_ready(self):
-        try:
-            settings = json.loads((Path.home() / ".claude/settings.json").read_bytes())
-            model = settings.get("env", {}).get("ANTHROPIC_MODEL") or "Claude Code"
-        except (OSError, ValueError):
-            model = "Claude Code"
-        model = self.options.get("model") or model
-        self.mode_btn.setText("计划 ▾" if self.options.get("mode") == "plan" else "编程 ▾")
-        self.status.setText(model)
+        self.update_mode_label()
+        self.status.clear()
+        self.status.hide()
+
+    def set_status(self, message):
+        self.status.setText(message)
+        self.status.setVisible(bool(message))
+
+    def open_find(self):
+        self.find_bar.show()
+        self.find_box.setFocus()
+        self.find_box.selectAll()
+
+    def find_in_chat(self, previous=False):
+        self.find_result.setText(self.transcript.find_text(self.find_box.text(), previous))
+
+    def populate_modes(self):
+        self.mode_menu.clear()
+        for value, label in (("auto","自动 · 按需使用常用工具"), ("quick","轻量问答 · 无工具，低思考"),
+                             ("manual","编程 · 完整工具集"), ("plan","计划 · 先制定方案")):
+            action = self.mode_menu.addAction(label)
+            action.setCheckable(True)
+            action.setChecked(self.options.get("mode", "manual") == value)
+            action.triggered.connect(lambda _, v=value: self.set_mode(v))
+        self.mode_menu.addSeparator()
+        self.mode_menu.addAction("设置思考强度…", self.edit_options)
+
+    def set_mode(self, value):
+        self.options["mode"] = value
+        self.history.save_options(self.draft_key(), self.options)
+        self.update_access_button()
+        self.update_mode_label()
 
     def edit_options(self):
         dialog = ChatOptions(self.options, self)
         if dialog.exec_() == QDialog.Accepted:
             self.options.update(dialog.values())
             self.history.save_options(self.draft_key(), self.options)
-            self.mode_btn.setText("计划 ▾" if self.options.get("mode") == "plan" else "编程 ▾")
+            self.update_mode_label()
             self.update_access_button()
             if not self.run:
                 self.show_ready()
@@ -429,11 +403,13 @@ class ChatPane(QWidget):
         access = self.options.get("access", "manual")
         for action in self.access_menu.actions():
             action.setChecked(action.data() == access)
-        plan = self.options.get("mode") == "plan"
-        label = "计划模式" if plan else ACCESS_MODES.get(access, ACCESS_MODES["manual"])[0]
-        self.access_btn.setText("访问权限 · " + label)
+        plan = self.options.get("mode") in ("plan", "quick")
+        label = ("无工具" if self.options.get("mode") == "quick" else "计划模式") if plan else ACCESS_MODES.get(access, ACCESS_MODES["manual"])[0]
+        self.access_btn.setText(label)
+        self.access_btn.setAccessibleName("访问权限 · " + label)
         self.access_btn.setEnabled(not plan)
-        self.access_btn.setToolTip("计划模式使用 Claude Code 的计划权限。" if plan else
+        self.access_btn.setToolTip("轻量问答不使用工具。" if self.options.get("mode") == "quick" else
+                                   "计划模式使用 Claude Code 的计划权限。" if plan else
                                    "只对当前对话生效。从下一轮开始使用，包括还在排队的消息。")
 
     def refresh_queue(self):
@@ -455,7 +431,24 @@ class ChatPane(QWidget):
         self.queue_label.setText(f"待发送 · {count} 条")
         self.queue_box.setVisible(count > 0)
         self.resume_btn.setVisible(self.run is None)
-        self.send_btn.setText("加入队列" if self.run or count else "发送")
+        self.send_btn.setAccessibleName("加入队列" if self.run or count else "发送")
+
+    def edit_pending(self):
+        item = self.queued.currentItem()
+        if not item:
+            return
+        row = next((r for r in self.history.pending(self.chat_id) if r["id"] == item.data(Qt.UserRole)), None)
+        if row:
+            text, ok = QInputDialog.getMultiLineText(self, "编辑排队消息", "消息", row["body"])
+            if ok and (text.strip() or json.loads(row["files"])):
+                self.history.edit_pending(self.chat_id, row["id"], text.strip())
+                self.refresh_queue()
+
+    def move_pending(self, step):
+        item = self.queued.currentItem()
+        if item:
+            self.history.move_pending(self.chat_id, item.data(Qt.UserRole), step)
+            self.refresh_queue()
 
     def withdraw(self):
         item = self.queued.currentItem()
@@ -465,7 +458,7 @@ class ChatPane(QWidget):
 
     def stop_current(self):
         if self.run:
-            self.status.setText("正在停止…")
+            self.set_status("正在停止…")
             self.stop_btn.setEnabled(False)
             self.run.stop()
 
@@ -475,6 +468,9 @@ class ChatPane(QWidget):
             return
         if not Path(self.folder).is_dir():
             QMessageBox.warning(self, "项目不可用", "项目文件夹已移动或删除。请重新选择项目。")
+            return
+        if self.options.get("mode") == "quick" and any(Path(f).is_dir() or Path(f).suffix.lower() not in IMAGE_TYPES for f in self.files):
+            self.set_status("轻量问答可读图片。请切换到编程模式来读取本地文件或文件夹。")
             return
         if self.chat_id is None:
             title = " ".join(prompt.split())[:38] or Path(self.files[0]).name
@@ -499,7 +495,7 @@ class ChatPane(QWidget):
         if self.run or self.closing:
             return
         if not Path(self.folder).is_dir():
-            self.status.setText("项目文件夹不可用，队列已暂停。")
+            self.set_status("项目文件夹不可用，队列已暂停。")
             return
         row = self.history.pending(self.chat_id).fetchone()
         if row is None:
@@ -510,16 +506,23 @@ class ChatPane(QWidget):
             prompt = prepare_content(row["body"], files)
         except (OSError, ValueError, Image.DecompressionBombError) as exc:
             self.refresh_queue()
-            self.status.setText("附件读取失败，队列已暂停：" + str(exc))
+            self.set_status("附件读取失败，队列已暂停：" + str(exc))
             return
-        if not self.history.begin_next(self.chat_id, row["id"], display):
+        run_options = json.loads(row["options"])
+        quick = run_options.get("mode") == "quick"
+        if quick:
+            prompt = self.history.quick_prompt(self.chat_id, prompt)
+        else:
+            prompt = self.history.fork_prompt(self.chat_id, prompt)
+        if not self.history.begin_next(self.chat_id, row["id"], display, quick):
             return
         self.views.setCurrentIndex(1)
         self.transcript.add("user", display)
         self.run = ClaudeRun(self)
         self.run.delta.connect(self.transcript.stream)
+        self.run.delta.connect(lambda _: self.set_status("") if not self.requests else None)
         self.run.message.connect(self.record)
-        self.run.status.connect(self.status.setText)
+        self.run.status.connect(self.set_status)
         self.run.session.connect(self.remember_session)
         self.run.permission.connect(self.ask)
         self.run.cancel_permission.connect(self.cancel_request)
@@ -527,22 +530,22 @@ class ChatPane(QWidget):
         self.stop_btn.setEnabled(True)
         self.stop_btn.show()
         self.refresh_queue()
-        self.status.setText("正在等待回复…")
+        self.set_status("正在等待回复…")
         self.changed.emit()
-        run_options = json.loads(row["options"])
         run_options["access"] = self.options.get("access", "manual")
-        self.run.start(self.folder, prompt, self.session, run_options)
+        self.run.start(self.folder, prompt, None if quick else self.session, run_options)
 
     def remember_session(self, session):
-        if self.session != session:
-            self.history.set_session(self.chat_id, session)
-            self.session = session
+        self.history.set_session(self.chat_id, session)
+        self.session = session
 
     def record(self, role, text):
         if role != "assistant" and self.transcript.partial:
             self.record("assistant", self.transcript.partial)
-        self.history.add(self.chat_id, role, text)
-        self.transcript.add(role, text)
+        mid = self.history.add(self.chat_id, role, text)
+        self.transcript.add(role, text, mid, live=self.run is not None)
+        if role == "tool" and not self.requests:
+            self.set_status("")
 
     def ask(self, request_id, name, inputs):
         dialog = Approval(name, inputs, self)
@@ -553,13 +556,13 @@ class ChatPane(QWidget):
             if self.requests.pop(request_id, None) is not None and self.run:
                 approved = result == QDialog.Accepted
                 self.run.answer(request_id, approved, dialog.decision())
-                self.status.setText("正在等待回复…")
+                self.set_status("正在等待回复…")
                 self.record("tool", ("已允许  " if approved else "已拒绝  ") + name)
             self.approval_btn.setVisible(bool(self.requests))
             self.changed.emit()
             dialog.deleteLater()
         dialog.finished.connect(resolve)
-        self.status.setText("等待你确认 " + name)
+        self.set_status("等待你确认 " + name)
         self.approval_btn.show()
         self.changed.emit()
         if self.isVisible():
@@ -575,6 +578,7 @@ class ChatPane(QWidget):
             self.record("assistant", self.transcript.partial)
         for request_id in list(self.requests):
             self.cancel_request(request_id)
+        self.transcript.finish_turn()
         advance = self.run.succeeded
         self.run.deleteLater()
         self.run = None
@@ -587,4 +591,4 @@ class ChatPane(QWidget):
             if advance and not self.closing:
                 self.start_next()
             else:
-                self.status.setText("队列已暂停")
+                self.set_status("队列已暂停")
